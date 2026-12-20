@@ -7,8 +7,8 @@ window.KIRAZ_CONFIG = {
   DESTEK_EPOSTA: '',   // isteğe bağlı destek e-postası; boşsa uygulamadaki ve web'deki destek formu kullanılır
   BILDIRIM_FONKSIYON: 'dynamic-endpoint', // Supabase'deki bildirim Edge Function'ının adresindeki adı
   ANDROID_BILDIRIM: false, // Firebase kurulup android/app/google-services.json eklenince true yap
-  WEB_ADRESI: 'https://mtnylmz5531-a11y.github.io/kiraz-web/', // web sayfalarının (destek, gizlilik) adresi, / ile biter
-  SIFRE_YENILE_URL: 'https://mtnylmz5531-a11y.github.io/kiraz-web/sifre-yenile.html', // yasal/sifre-yenile.html sayfasını yayınladığın adres (ör. https://siten.com/sifre-yenile.html)
+  WEB_ADRESI: 'https://kiralagitsin.com/', // web sayfalarının (destek, gizlilik) adresi, / ile biter
+  SIFRE_YENILE_URL: 'https://kiralagitsin.com/sifre-yenile.html', // yasal/sifre-yenile.html sayfasını yayınladığın adres (ör. https://siten.com/sifre-yenile.html)
 };
 
 // Web'de açıldıysa (telefon uygulaması değilse) adresleri sitenin kendi adresinden al:

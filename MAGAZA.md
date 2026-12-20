@@ -54,10 +54,10 @@ Birincil: Alışveriş (Shopping) · İkincil: Yaşam Tarzı (Lifestyle)
 - Google: IARC anketinde "Kullanıcılar etkileşime girebilir" ve "Kullanıcılar içerik paylaşabilir" → Evet.
 
 ## Adresler
-- Gizlilik politikası: https://mtnylmz5531-a11y.github.io/kiraz-web/gizlilik.html
-- Destek: https://mtnylmz5531-a11y.github.io/kiraz-web/destek.html
-- Hesap silme (Google Play): https://mtnylmz5531-a11y.github.io/kiraz-web/hesap-silme.html
-- Pazarlama sitesi (isteğe bağlı): https://mtnylmz5531-a11y.github.io/kiraz-web/
+- Gizlilik politikası: https://kiralagitsin.com/gizlilik.html
+- Destek: https://kiralagitsin.com/destek.html
+- Hesap silme (Google Play): https://kiralagitsin.com/hesap-silme.html
+- Pazarlama sitesi (isteğe bağlı): https://kiralagitsin.com/
 
 ## İnceleme notu (App Review / Play inceleme)
 Test hesabı: (oluşturup buraya yaz) e-posta / şifre

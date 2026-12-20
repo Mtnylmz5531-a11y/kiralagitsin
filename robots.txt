@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://kiralagitsin.com/sitemap.xml
