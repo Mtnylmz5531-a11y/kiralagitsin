@@ -184,6 +184,10 @@ function demo() {
     },
     async sifreSifirla() { /* demo: işlem yok */ },
     async cikis() { D.oturum = null; kaydet(); },
+    // Demo modunda sunucu yok: bildirim gönderilemez
+    bildirimVar: false,
+    async vapidAnahtar() { throw new Error('Demo modunda bildirim yok.'); },
+    async cihazKaydet() {}, async cihazSil() {}, async bildirimDene() {},
     async hesapSil() {
       const me = sart();
       if (D.talepler.some(t => (t.kiraci === me || t.sahip === me) && AKTIF_KIRA.includes(t.durum)))
@@ -337,6 +341,16 @@ function supa() {
       const {error} = await sb.auth.resetPasswordForEmail(email.trim(), C.SIFRE_YENILE_URL ? {redirectTo: C.SIFRE_YENILE_URL} : undefined); hata(error);
     },
     async cikis() { await sb.auth.signOut(); me = null; },
+    bildirimVar: true,
+    async vapidAnahtar() {
+      const r = await fetch(`${C.SUPABASE_URL}/functions/v1/bildirim?vapid=1`).catch(() => null);
+      const j = r?.ok ? await r.json().catch(() => null) : null;
+      if (!j?.anahtar) throw new Error('Bildirim servisi henüz kurulmamış.');
+      return j.anahtar;
+    },
+    async cihazKaydet(tur, token) { sart(); const {error} = await sb.rpc('cihaz_kaydet', {p_tur: tur, p_token: token}); hata(error); },
+    async cihazSil(token) { if (!me || !token) return; try { await sb.rpc('cihaz_sil', {p_token: token}); } catch {} },
+    async bildirimDene() { sart(); const {error} = await sb.rpc('bildirim_dene'); hata(error); },
     async hesapSil() {
       sart();
       const {data: aktif} = await sb.from('talepler').select('id').in('durum', AKTIF_KIRA).limit(1);

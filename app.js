@@ -93,6 +93,7 @@ async function oturumYukle() {
   FAV = new Set(await Api.favoriler());
   ENGEL = new Set(await Api.engellenenler());
   rozetler();
+  bildirimYenile();
 }
 async function rozetler() {
   if (!ME) { $('#talepDot').hidden = $('#mesajDot').hidden = true; return; }
@@ -739,6 +740,7 @@ G.profil = async p => {
       <li><button data-git="favoriler">Favorilerim</button></li>
       <li><button data-kul>Herkese açık profilim ve yorumlar</button></li>
       <li><button data-git="duzenle">Profil ve sözleşme bilgilerim</button></li>
+      <li><button id="bildirimBtn">Bildirimler <span class="sag" id="bildirimDurum"></span></button></li>
       <li><button data-git="engeller">Engellenen kullanıcılar</button></li>
       <li><button data-metin="destek">Yardım ve güvenli kiralama</button></li>
       <li><button data-metin="sartlar">Kullanım şartları</button></li>
@@ -747,12 +749,13 @@ G.profil = async p => {
       <li><button id="hesapSil" class="kirmizi">Hesabımı sil</button></li>
     </ul>`;
   $('#eksik')?.addEventListener('click', () => git('duzenle'));
+  $('#bildirimBtn').onclick = bildirimSayfa; bildirimEtiketi();
   V.querySelector('[data-kul]').onclick = () => git('kullanici', {id: ME});
   V.querySelectorAll('[data-git]').forEach(b => b.onclick = () => git(b.dataset.git));
   V.querySelectorAll('[data-metin]').forEach(b => b.onclick = () => metinSayfa(b.dataset.metin));
-  $('#cikis').onclick = ev => dene(async () => { await Api.cikis(); await oturumYukle(); toast('Çıkış yapıldı'); sekme('kesfet'); }, ev.currentTarget);
+  $('#cikis').onclick = ev => dene(async () => { await bildirimCikis(); await Api.cikis(); await oturumYukle(); toast('Çıkış yapıldı'); sekme('kesfet'); }, ev.currentTarget);
   $('#hesapSil').onclick = () => onayla('Hesabın silinsin mi?', 'Hesabın, ilanların, fotoğrafların, mesajların ve taleplerin kalıcı olarak silinir. Tamamlanmış kiralamaların sözleşmeleri karşı tarafta saklanmaya devam eder. Devam eden bir kiralaman varsa önce tamamlanmalıdır. Bu işlem geri alınamaz.', 'Hesabımı kalıcı olarak sil', async () => {
-    await Api.hesapSil(); await oturumYukle(); toast('Hesabın silindi'); sekme('kesfet');
+    await Api.hesapSil(); yerel.yaz(BTOKEN, null); await oturumYukle(); toast('Hesabın silindi'); sekme('kesfet');
   });
 };
 G.kullanici = async ({id}) => {
@@ -913,6 +916,154 @@ function metinSayfa(tur) {
   s.querySelector('#tamam').onclick = kapat;
 }
 
+// ============================================================ bildirimler
+// web: ana ekrana eklenmiş site (Web Push), ios/android: mağaza uygulaması (APNs / FCM)
+const BTOKEN = 'kg_bildirim_token', BKAPALI = 'kg_bildirim_kapali', BSOR = 'kg_bildirim_sor';
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ANA_EKRAN = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const PLATFORM = NATIVE ? Cap.getPlatform?.() : 'web';
+const PUSH = NATIVE ? (PLATFORM === 'ios' || (PLATFORM === 'android' && !!C.ANDROID_BILDIRIM))
+  : ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+const yerel = {al: k => { try { return localStorage.getItem(k); } catch { return null; } }, yaz: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }};
+const b64uDizi = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+const diziB64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const nativeCagir = (yontem, ayar = {}) => Cap.nativePromise('PushNotifications', yontem, ayar);
+let bildirimIstendi = false;
+
+async function swKayit() {
+  if (NATIVE || !('serviceWorker' in navigator) || Api.demo) return null;
+  try { return await navigator.serviceWorker.register('sw.js'); } catch { return null; }
+}
+async function webAbonelik() {
+  const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+  return reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
+}
+// demo | yok | anaekran | engelli | kapali | acik
+async function bildirimDurum() {
+  if (Api.demo || !Api.bildirimVar) return 'demo';
+  if (NATIVE) {
+    if (!PUSH) return 'yok';
+    const r = await nativeCagir('checkPermissions').catch(() => null);
+    if (r?.receive === 'denied') return 'engelli';
+    return r?.receive === 'granted' && yerel.al(BTOKEN) ? 'acik' : 'kapali';
+  }
+  if (!PUSH) return IOS && !ANA_EKRAN ? 'anaekran' : 'yok';
+  if (Notification.permission === 'denied') return 'engelli';
+  if (Notification.permission !== 'granted') return 'kapali';
+  return (await webAbonelik()) && yerel.al(BTOKEN) ? 'acik' : 'kapali';
+}
+// Kullanıcının dokunuşuyla çağrılmalı (iPhone izni ancak böyle sorar)
+async function bildirimAc() {
+  if (NATIVE) {
+    const r = await nativeCagir('requestPermissions');
+    if (r?.receive !== 'granted') throw new Error('Bildirim izni verilmedi. Telefonun Ayarlar bölümünden açabilirsin.');
+    yerel.yaz(BKAPALI, null); bildirimIstendi = true;
+    await nativeCagir('register'); // anahtar "registration" olayıyla gelir
+    return;
+  }
+  const izin = await Notification.requestPermission();
+  if (izin !== 'granted') throw new Error('Bildirim izni verilmedi. Telefonun ayarlarından açabilirsin.');
+  const reg = (await swKayit()) || await navigator.serviceWorker.ready;
+  await navigator.serviceWorker.ready;
+  const anahtar = await Api.vapidAnahtar();
+  let sub = await reg.pushManager.getSubscription();
+  const eski = sub?.options?.applicationServerKey;
+  if (sub && eski && diziB64u(eski) !== anahtar) { await sub.unsubscribe().catch(() => {}); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uDizi(anahtar)});
+  const token = JSON.stringify(sub);
+  await Api.cihazKaydet('web', token);
+  yerel.yaz(BTOKEN, token); yerel.yaz(BKAPALI, null);
+}
+async function bildirimKapat() {
+  const token = yerel.al(BTOKEN);
+  await Api.cihazSil(token);
+  yerel.yaz(BTOKEN, null); yerel.yaz(BKAPALI, '1');
+  if (NATIVE) await nativeCagir('unregister').catch(() => {});
+  else await (await webAbonelik())?.unsubscribe().catch(() => {});
+}
+// Giriş yapınca: izin zaten verilmişse bu cihazı sessizce yeni hesaba bağla
+async function bildirimYenile() {
+  if (!ME || !PUSH || Api.demo || yerel.al(BKAPALI)) return;
+  try {
+    if (NATIVE) { const r = await nativeCagir('checkPermissions'); if (r?.receive === 'granted') await nativeCagir('register'); return; }
+    if (Notification.permission !== 'granted') return;
+    const sub = await webAbonelik();
+    if (!sub) return;
+    const token = JSON.stringify(sub);
+    await Api.cihazKaydet('web', token); yerel.yaz(BTOKEN, token);
+  } catch {}
+}
+// Çıkışta bu cihaza artık bildirim gelmesin
+async function bildirimCikis() { await Api.cihazSil(yerel.al(BTOKEN)); yerel.yaz(BTOKEN, null); }
+
+// Bildirime dokununca ilgili ekranı aç
+function hedefeGit(h) {
+  if (!h || !ME) return;
+  if (h.git === 'sohbet' && h.ilan && h.karsi) yigin = [{v: 'mesajlar', p: {}}, {v: 'sohbet', p: {ilan: h.ilan, karsi: h.karsi}}];
+  else if (h.git === 'talepler') yigin = [{v: 'talepler', p: {sekme: h.sekme === 'giden' ? 'giden' : 'gelen'}}];
+  else return;
+  if (tam.open) tam.close(); if (belge.open) belge.close(); kapat();
+  ciz(); rozetler();
+}
+if (!NATIVE && 'serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => hedefeGit(ev.data?.bildirim));
+if (NATIVE && PUSH && Cap.addListener) {
+  try {
+    Cap.addListener('PushNotifications', 'registration', async ({value}) => {
+      if (!ME || !value) return;
+      try { await Api.cihazKaydet(PLATFORM, value); yerel.yaz(BTOKEN, value); if (bildirimIstendi) toast('Bildirimler açıldı'); }
+      catch (err) { if (bildirimIstendi) toast(err.message); }
+      bildirimIstendi = false;
+    });
+    Cap.addListener('PushNotifications', 'registrationError', () => { if (bildirimIstendi) toast('Bildirim kaydı yapılamadı. Daha sonra tekrar dene.'); bildirimIstendi = false; });
+    Cap.addListener('PushNotifications', 'pushNotificationActionPerformed', ({notification}) => {
+      let h = notification?.data?.hedef;
+      if (typeof h === 'string') { try { h = JSON.parse(h); } catch { h = null; } }
+      hedefeGit(h);
+    });
+  } catch {}
+}
+
+const BILDIRIM_ETIKET = {acik: 'Açık', kapali: 'Kapalı', engelli: 'İzin yok', anaekran: 'Kapalı', yok: '', demo: ''};
+async function bildirimSayfa() {
+  const d = await bildirimDurum();
+  const telAyar = IOS ? 'iPhone’da <b>Ayarlar → Bildirimler → Kirala Gitsin</b> bölümünden <b>Bildirimlere İzin Ver</b>’i aç.'
+    : 'Telefonun <b>Ayarlar → Uygulamalar</b> (ya da tarayıcının site ayarları) bölümünden Kirala Gitsin için bildirimlere izin ver.';
+  const T = {
+    demo: '<p>Demo modunda bildirim gönderilmez. Uygulama sunucuya bağlanınca bildirimleri açabilirsin.</p>',
+    yok: '<p>Bu tarayıcı bildirimleri desteklemiyor. Kirala Gitsin’i telefonuna kurarak ya da Chrome, Safari gibi güncel bir tarayıcıda açarak bildirim alabilirsin.</p>',
+    anaekran: `<p>iPhone’da bildirim alabilmek için Kirala Gitsin’i ana ekrana eklemelisin (iOS 16.4 ve üzeri):</p>
+      <ol class="adimlar"><li>Safari’de alttaki <b>Paylaş</b> düğmesine dokun.</li><li><b>Ana Ekrana Ekle</b> → <b>Ekle</b>.</li><li>Ana ekrandaki Kirala Gitsin simgesinden aç ve <b>Profil → Bildirimler</b>’den aç.</li></ol>`,
+    engelli: `<p>Bu cihazda bildirimlere izin verilmemiş. ${telAyar}</p>`,
+    kapali: '<p>Yeni mesaj, kiralama talebi, onay, teslim ve iade adımlarında telefonuna bildirim gelsin.</p>',
+    acik: '<p>Bildirimler açık. Yeni mesaj, kiralama talebi ve kiralamanın her adımında haber vereceğiz.</p>',
+  };
+  const dugme = d === 'kapali' ? '<button class="btn ana" id="bAc">Bildirimleri aç</button>'
+    : d === 'acik' ? '<button class="btn" id="bKapat">Bildirimleri kapat</button><button class="btn" id="bDene">Deneme bildirimi gönder</button>' : '';
+  const s = ac(`<h2>Bildirimler</h2>${T[d]}<div class="row">${dugme}<button class="btn${dugme ? '' : ' ana'}" data-x>Kapat</button></div>`);
+  s.querySelector('[data-x]').onclick = kapat;
+  s.querySelector('#bAc')?.addEventListener('click', ev => dene(async () => { await bildirimAc(); if (!NATIVE) toast('Bildirimler açıldı'); kapat(); bildirimEtiketi(); $('.bildirim-kart')?.remove(); }, ev.currentTarget));
+  s.querySelector('#bDene')?.addEventListener('click', ev => dene(async () => { await Api.bildirimDene(); toast('Gönderildi. Birkaç saniye içinde gelmeli.'); }, ev.currentTarget));
+  s.querySelector('#bKapat')?.addEventListener('click', ev => dene(async () => { await bildirimKapat(); toast('Bildirimler kapatıldı'); kapat(); bildirimEtiketi(); }, ev.currentTarget));
+}
+async function bildirimEtiketi() { const el = $('#bildirimDurum'); if (el) el.textContent = BILDIRIM_ETIKET[await bildirimDurum()] || ''; }
+// Mesajlar ve Kiralamalar ekranında bir kez (sonra 2 haftada bir) bildirim önerisi
+async function bildirimKartiEkle(ok) {
+  const d = await bildirimDurum();
+  if (!ok() || !['kapali', 'anaekran'].includes(d) || yerel.al(BKAPALI)) return;
+  if (Date.now() - Number(yerel.al(BSOR) || 0) < 14 * 864e5) return;
+  const bas = V.querySelector('header.top'); if (!bas || V.querySelector('.bildirim-kart')) return;
+  bas.insertAdjacentHTML('afterend', `<div class="not bildirim-kart"><b>🔔 Yeni mesajları kaçırma</b><span>Kiralama talebi ya da mesaj gelince telefonuna bildirim gelsin.</span>
+    <div class="row"><button class="btn" data-sonra>Şimdi değil</button><button class="btn ana" data-bac>Bildirimleri aç</button></div></div>`);
+  const k = V.querySelector('.bildirim-kart');
+  k.querySelector('[data-sonra]').onclick = () => { yerel.yaz(BSOR, String(Date.now())); k.remove(); };
+  k.querySelector('[data-bac]').onclick = ev => d === 'anaekran' ? bildirimSayfa()
+    : dene(async () => { await bildirimAc(); if (!NATIVE) toast('Bildirimler açıldı'); k.remove(); }, ev.currentTarget);
+}
+for (const ad of ['mesajlar', 'talepler']) {
+  const asil = G[ad];
+  G[ad] = async p => { const ok = canli(); await asil(p); if (ok() && ME) bildirimKartiEkle(ok).catch(() => {}); };
+}
+
 // ============================================================ Android geri tuşu
 try {
   if (NATIVE && Cap.addListener) Cap.addListener('App', 'backButton', () => {
@@ -932,6 +1083,13 @@ setInterval(() => { if (!document.hidden && ME) rozetler(); }, 30000);
 async function basla(d) {
   if (d?.yigin?.length) { yigin = d.yigin; filtre = {...filtre, ...(d.filtre || {})}; }
   try { await oturumYukle(); } catch (err) { console.error(err); }
+  swKayit();
+  const q = new URLSearchParams(location.search).get('bildirim');
+  if (q) {
+    try { history.replaceState(null, '', location.pathname); } catch {}
+    let h = null; try { h = JSON.parse(q); } catch {}
+    if (h && ME) return hedefeGit(h);
+  }
   ciz();
 }
 const hot = window.claude?.hot;

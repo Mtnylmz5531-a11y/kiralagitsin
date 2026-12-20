@@ -257,3 +257,10 @@ fieldset.kimlik small{color:var(--soft);font-size:13px}
 #tamIc .kaydir{height:100%;max-height:none;aspect-ratio:auto}
 #tamIc .kapat{position:absolute;z-index:2;top:calc(10px + env(safe-area-inset-top));right:12px;background:#fffe;color:#1b1b1f}
 @media print{#app,#sheet,#toast,#tam{display:none!important}#belge{position:static;height:auto}.sozlesme{overflow:visible;background:none}#belgeIc .row,#belgeIc .bar button{display:none}}
+
+/* bildirimler */
+.menu .sag{margin-left:auto;margin-right:10px;color:var(--soft);font-size:14px}
+.bildirim-kart{display:grid;gap:6px;margin:10px 16px 0}
+.bildirim-kart span{color:var(--soft)}
+.bildirim-kart .row{margin-top:4px}
+.bildirim-kart .btn{flex:1;min-height:40px}
