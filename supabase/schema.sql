@@ -104,15 +104,17 @@ create index if not exists ilanlar_beden on public.ilanlar ((ozellikler->>'beden
 alter table public.ilanlar add column if not exists kaldirildi boolean not null default false;
 alter table public.ilanlar add column if not exists kaldirma_nedeni text not null default '';
 
+-- Örnek ilanlar: herkes görür ama kiralanamaz. Yalnızca yönetici ya da SQL Editor ekleyebilir.
+alter table public.ilanlar add column if not exists ornek boolean not null default false;
 create or replace function public.ilan_koru() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if not public.yonetici_mi() then
+  if auth.uid() is not null and not public.yonetici_mi() then
     if tg_op = 'INSERT' then
       if public.askida_mi() then raise exception 'Hesabın kurallara aykırılık nedeniyle askıya alındı. Destek için bize yaz.'; end if;
-      new.kaldirildi := false; new.kaldirma_nedeni := '';
+      new.kaldirildi := false; new.kaldirma_nedeni := ''; new.ornek := false;
     else
-      new.kaldirildi := old.kaldirildi; new.kaldirma_nedeni := old.kaldirma_nedeni;
+      new.kaldirildi := old.kaldirildi; new.kaldirma_nedeni := old.kaldirma_nedeni; new.ornek := old.ornek;
       if new.aktif and not old.aktif and public.askida_mi() then
         raise exception 'Hesabın askıya alındığı için ilanı yayına alamazsın.';
       end if;
@@ -323,6 +325,7 @@ begin
   if tg_op = 'INSERT' then
     select * into i from ilanlar where id = new.ilan;
     if i.id is null or not i.aktif then raise exception 'Bu ilan artık yayında değil'; end if;
+    if i.ornek then raise exception 'Bu bir örnek ilandır, kiralanamaz.'; end if;
     if public.askida_mi() then raise exception 'Hesabın kurallara aykırılık nedeniyle askıya alındı. Destek için bize yaz.'; end if;
     new.kiraci := auth.uid();
     new.sahip := i.sahip;
@@ -1074,12 +1077,13 @@ create trigger talep_hiz before insert on public.talepler for each row execute f
 -- Mesaj yalnızca ilan sahibine yazılır; ilan sahibi de yalnızca kendisine yazmış ya da talep göndermiş kişiye yazar
 create or replace function public.mesaj_denetle() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare sahip uuid;
+declare sahip uuid; ornek boolean;
 begin
   new.gonderen := auth.uid();
   new.metin := trim(new.metin);
-  select i.sahip into sahip from ilanlar i where i.id = new.ilan;
+  select i.sahip, i.ornek into sahip, ornek from ilanlar i where i.id = new.ilan;
   if sahip is null then raise exception 'İlan bulunamadı'; end if;
+  if ornek then raise exception 'Bu bir örnek ilandır; ilan sahibine mesaj gönderilemez.'; end if;
   if new.alici = sahip then return new; end if;
   if new.gonderen = sahip and (
        exists (select 1 from mesajlar m where m.ilan = new.ilan and m.gonderen = new.alici and m.alici = new.gonderen)

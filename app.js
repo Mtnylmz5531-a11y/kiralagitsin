@@ -219,6 +219,7 @@ function kart(i) {
   return `<div class="kart" role="link" tabindex="0" data-ilan="${e(i.id)}">
     <div class="foto">${kapak(i)}</div>
     ${i.sahip !== ME ? `<button class="fav ${FAV.has(i.id) ? 'on' : ''}" data-fav="${e(i.id)}" aria-label="${FAV.has(i.id) ? 'Favorilerden çıkar' : 'Favorilere ekle'}">${ic(I.kalp)}</button>` : ''}
+    ${i.ornek ? '<span class="ornek-rozet">Örnek ilan</span>' : ''}
     ${i.aktif ? (i.kategori === 'giyim' && o.beden ? `<span class="beden">${e(o.beden)}</span>` : '') : `<span class="pasif">${i.kaldirildi ? 'Kaldırıldı' : 'Yayında değil'}</span>`}
     <b>${e(i.baslik)}</b><span class="fiyat">${enUcuz(i)}</span><small>${e(i.ilce)}, ${e(i.il)}${PUAN[i.id] ? ` · <span class="kpuan">★ ${PUAN[i.id].ort.toLocaleString('tr-TR')} (${PUAN[i.id].sayi})</span>` : ''}</small></div>`;
 }
@@ -259,7 +260,7 @@ G.detay = async ({id}) => {
   if (!ok()) return;
   const benim = i.sahip === ME;
   const fotolar = i.fotolar?.length ? i.fotolar : [null];
-  const tel = (i.telefon_goster && i.telefon) || (!benim && adres?.telefon) || '';
+  const tel = i.ornek ? '' : (i.telefon_goster && i.telefon) || (!benim && adres?.telefon) || '';
   const c = kat(i.kategori), o = i.ozellikler || {};
   V.innerHTML = `
   <div class="galeri">
@@ -269,6 +270,7 @@ G.detay = async ({id}) => {
     ${fotolar.length > 1 ? `<span class="sayac" id="sayac">1 / ${fotolar.length}</span>` : ''}
   </div>
   <div class="icerik">
+    ${i.ornek ? '<div class="not ornek-not"><b>Bu bir örnek ilandır.</b> Uygulamanın nasıl göründüğünü göstermek için eklendi; kiralanamaz ve ilan sahibine mesaj gönderilemez. Sen de kendi eşyan için gerçek bir ilan verebilirsin.</div>' : ''}
     <div><span class="etiket">${e(c.ad)}</span>${i.aktif ? '' : ` <span class="etiket">${i.kaldirildi ? 'Kaldırıldı' : 'Yayında değil'}</span>`}<h1 style="margin-top:8px">${e(i.baslik)}</h1>
       ${ilanYorum.length ? `<button class="link puan-ozet" id="dPuanGit">${yildiz(urunOrt(ilanYorum), ilanYorum.length)}</button>` : ''}
       <p class="konum">${ic(I.konum)}${e([i.mahalle, i.ilce, i.il].filter(Boolean).join(', '))}</p></div>
@@ -295,7 +297,7 @@ G.detay = async ({id}) => {
     <div class="kutu">
       <button class="kisi satir" id="dSahip" style="padding:0"><span class="avatar">${basHarf(sahip?.ad)}</span><div><b>${e(sahip?.ad || 'Kullanıcı')}</b><small>${benim ? 'Senin ilanın' : 'İlan sahibi'}${sahip?.sehir ? ' · ' + e(sahip.sehir) : ''}</small>${yildiz(ortalama(yorumlar), yorumlar.length)}</div></button>
       ${!benim ? `<div class="row">
-        <button class="btn cizgi" id="dMesaj">${ic(I.mesaj)}Mesaj</button>
+        ${i.ornek ? '' : `<button class="btn cizgi" id="dMesaj">${ic(I.mesaj)}Mesaj</button>`}
         ${tel ? `<a class="btn cizgi" href="tel:${e(tel.replace(/[^\d+]/g, ''))}">${ic(I.tel)}${e(tel)}</a>` : ''}
       </div>` : `<div class="row">
         <button class="btn" id="dDuzenle">Düzenle</button>
@@ -306,7 +308,7 @@ G.detay = async ({id}) => {
     ${!benim && i.urun_degeri == null ? '<div class="not">İlan sahibi sözleşme için gereken ürün değerini henüz girmediği için bu ilana şu an kiralama talebi gönderilemiyor. Mesajla sorabilirsin.</div>' : ''}
     <div class="linkler">${!benim ? '<button id="dSikayet">Bu ilanı şikâyet et</button>' : ''}</div>
   </div>
-  ${!benim ? `<div class="alt"><div><b class="fiyat">${enUcuz(i)}</b><small>${+i.depozito ? 'Depozito ' + para(i.depozito) : 'Depozito yok'}</small></div><button class="btn ana" id="dKirala" ${i.aktif && i.urun_degeri != null ? '' : 'disabled'}>Kiralama talebi gönder</button></div>` : ''}`;
+  ${!benim ? `<div class="alt"><div><b class="fiyat">${enUcuz(i)}</b><small>${+i.depozito ? 'Depozito ' + para(i.depozito) : 'Depozito yok'}</small></div><button class="btn ana" id="dKirala" ${i.aktif && i.urun_degeri != null && !i.ornek ? '' : 'disabled'}>${i.ornek ? 'Örnek ilan · kiralanamaz' : 'Kiralama talebi gönder'}</button></div>` : ''}`;
 
   const k = $('#kaydir');
   k.addEventListener('scroll', () => { const s = $('#sayac'); if (s) s.textContent = `${Math.round(k.scrollLeft / k.clientWidth) + 1} / ${fotolar.length}`; }, {passive: true});
@@ -323,7 +325,7 @@ G.detay = async ({id}) => {
     return;
   }
   $('#dFav').onclick = ev => favori(i.id, ev.currentTarget);
-  $('#dMesaj').onclick = () => ME ? git('sohbet', {ilan: i.id, karsi: i.sahip}) : git('giris');
+  $('#dMesaj')?.addEventListener('click', () => ME ? git('sohbet', {ilan: i.id, karsi: i.sahip}) : git('giris'));
   $('#dKirala').onclick = () => ME ? kiralaSayfa(i, dolu, adres) : git('giris');
   $('#dSikayet').onclick = () => ME ? sikayetSayfa({ilan: i.id, kullanici: i.sahip}) : git('giris');
   $('#dMenu').onclick = () => {
