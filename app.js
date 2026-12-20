@@ -14,7 +14,6 @@ const I = {
   menu: 'M5 12h.01M12 12h.01M19 12h.01', tel: 'M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',
   mesaj: 'M4 5h16v11H9l-5 4z', gonder: 'M4 12l16-8-6 16-3-7z', konum: 'M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   foto: 'M4 7h3l2-3h6l2 3h3v12H4zM12 16a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z', kapat: 'M6 6l12 12M18 6L6 18',
-  kiraz: 'M7 15a4 4 0 1 0 0 .1M17 16a4 4 0 1 0 0 .1M7 11c1-4 4-7 8-8M17 12c-1-4-1-7-2-9M15 3c2 0 4 1 5 3-2 1-4 0-5-3z',
   belge: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6', kalkan: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4',
 };
 const gun = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -124,7 +123,7 @@ async function ciz() {
   try { await (G[v] || G.kesfet)(p); }
   catch (err) {
     console.error(err);
-    if (ok()) { V.innerHTML = ust('Kiraz') + `<div class="bos"><b>Bir sorun oluştu</b>${e(err.message)}<p><button class="btn" id="tekrar">Tekrar dene</button></p></div>`; $('#tekrar').onclick = ciz; }
+    if (ok()) { V.innerHTML = ust('Kirala Gitsin') + `<div class="bos"><b>Bir sorun oluştu</b>${e(err.message)}<p><button class="btn" id="tekrar">Tekrar dene</button></p></div>`; $('#tekrar').onclick = ciz; }
   }
   try { window.claude?.hot?.snapshot?.(() => ({yigin, filtre})); } catch {}
 }
@@ -147,7 +146,7 @@ G.kesfet = async () => {
   const sec = (id, ad, liste, deger) => `<select id="${id}" aria-label="${ad}"><option value="">${ad}</option>${liste.map(x => `<option ${x === deger ? 'selected' : ''}>${e(x)}</option>`).join('')}</select>`;
   V.innerHTML = `
   <header class="top">
-    <div class="bar"><div class="logo">${ic(I.kiraz)}Kiraz</div><button class="ib" id="favBtn" aria-label="Favorilerim">${ic(I.kalp)}</button></div>
+    <div class="bar"><div class="logo"><img src="ikon-192.png" alt="">Kirala Gitsin</div><button class="ib" id="favBtn" aria-label="Favorilerim">${ic(I.kalp)}</button></div>
     <form class="search" id="ara" role="search">
       <input id="q" type="search" placeholder="Ne kiralamak istersin?" value="${e(filtre.q)}" enterkeyhint="search" aria-label="Ara">
       <select id="il" aria-label="İl"><option value="">Tüm Türkiye</option>${ILLER.map(x => `<option ${x === filtre.il ? 'selected' : ''}>${x}</option>`).join('')}</select>
@@ -828,7 +827,7 @@ G.duzenle = async () => {
 // ---------- GİRİŞ / KAYIT
 G.giris = async ({mod = 'giris'} = {}) => {
   if (ME) return yigin.length > 1 ? geri() : sekme('profil');
-  V.innerHTML = ust(yigin.length > 1 ? 'Hesap' : `<span class="logo">${ic(I.kiraz)}Kiraz</span>`) + `
+  V.innerHTML = ust(yigin.length > 1 ? 'Hesap' : `<span class="logo"><img src="ikon-192.png" alt="">Kirala Gitsin</span>`) + `
     <div class="seg" role="group"><button data-m="giris" aria-pressed="${mod === 'giris'}">Giriş yap</button><button data-m="kayit" aria-pressed="${mod === 'kayit'}">Kaydol</button></div>
     ${Api.demo ? '<p class="demo" style="margin-top:10px">Demo modu: istediğin e-posta ve şifreyle kaydolabilirsin, bilgiler yalnızca bu cihazda kalır.</p>' : ''}
     ${mod === 'giris' ? `<form id="gf" novalidate>
@@ -872,7 +871,7 @@ G.giris = async ({mod = 'giris'} = {}) => {
       if (r.telefon.replace(/\D/g, '').length < 10) return h('Geçerli bir telefon numarası yaz.');
       if (!r.sehir) return h('İl seç.');
       if (r.sifre.length < 8) return h('Şifre en az 8 karakter olmalı.');
-      if (!$('#yas').checked) return h('Kiraz’ı kullanmak için 18 yaşından büyük olmalısın.');
+      if (!$('#yas').checked) return h('Kirala Gitsin’i kullanmak için 18 yaşından büyük olmalısın.');
       if (!$('#kabul').checked) return h('Devam etmek için şartları kabul etmelisin.');
       h('');
       dene(async () => {
@@ -889,12 +888,12 @@ function metinSayfa(tur) {
   const destek = C.DESTEK_EPOSTA || 'destek e-posta adresi henüz eklenmedi';
   const T = {
     sartlar: `<h2>Kullanım Şartları</h2><div class="metin">
-      <p>Kiraz, kişilerin kendi eşyalarını ve kıyafetlerini başkalarına kiralamasını sağlayan bir buluşma platformudur. Kiralama sözleşmesi kiracı ile ilan sahibi arasında kurulur; Kiraz bu sözleşmenin tarafı değildir.</p>
+      <p>Kirala Gitsin, kişilerin kendi eşyalarını ve kıyafetlerini başkalarına kiralamasını sağlayan bir buluşma platformudur. Kiralama sözleşmesi kiracı ile ilan sahibi arasında kurulur; Kiraz bu sözleşmenin tarafı değildir.</p>
       <h3>Hesap</h3><ul><li>18 yaşından büyük olmalısın.</li><li>Verdiğin bilgiler (ad soyad, T.C. kimlik numarası, adres, telefon) doğru ve sana ait olmalı; hesabının güvenliğinden sen sorumlusun.</li></ul>
       <h3>İlanlar</h3><ul><li>Yalnızca sana ait ve kiralamaya uygun ürünleri ilan edebilirsin.</li><li>Silah, uyuşturucu, çalıntı mal, sahte ürün, canlı hayvan, tehlikeli maddeler, reçeteli ilaç, iç çamaşırı ve yasalara aykırı her şey yasaktır.</li><li>Fotoğraflar, açıklama ve ürün değeri ürünün gerçek durumunu yansıtmalıdır.</li></ul>
       <h3>Kiralama sözleşmesi</h3><p>Kiracı talep gönderirken, ilan sahibi talebi onaylarken uygulamadaki kiralama sözleşmesini elektronik olarak kabul eder. Onaydan sonra sözleşme iki tarafın bilgileriyle oluşturulur ve değiştirilemez. Teslim ve iade, uygulamadaki “Ürünü teslim aldım” ve “Ürünü geri aldım” kayıtlarıyla belgelenir.</p>
       <h3>Uygunsuz içerik ve kötüye kullanım</h3><p>Hakaret, taciz, nefret söylemi, müstehcen içerik, dolandırıcılık ve spam'e <b>hiçbir şekilde tolerans gösterilmez</b>. Her ilanı ve kullanıcıyı şikâyet edebilir, kullanıcıları engelleyebilirsin. Şikâyetler 24 saat içinde incelenir; kurallara aykırı içerik kaldırılır ve ilgili hesap kapatılır.</p>
-      <h3>Ödeme, teslim ve hasar</h3><p>Ödeme, depozito, teslim ve iade koşulları kiralama sözleşmesine göre taraflar arasında yerine getirilir. Kiraz ödemeye aracılık etmez; ürünlerin durumu, hasar veya kayıplardan sorumlu değildir.</p>
+      <h3>Ödeme, teslim ve hasar</h3><p>Ödeme, depozito, teslim ve iade koşulları kiralama sözleşmesine göre taraflar arasında yerine getirilir. Kirala Gitsin ödemeye aracılık etmez; ürünlerin durumu, hasar veya kayıplardan sorumlu değildir.</p>
       <h3>Hesabın kapatılması</h3><p>Hesabını istediğin zaman Profil → Hesabımı sil bölümünden silebilirsin. Devam eden bir kiralaman varsa önce ürünün iadesi tamamlanmalıdır. Kurallara uymayan hesaplar uyarı yapılmadan kapatılabilir.</p></div>`,
     gizlilik: `<h2>Gizlilik Politikası ve KVKK Aydınlatma Metni</h2><div class="metin">
       <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında kişisel verilerinin nasıl işlendiğini açıklar.</p>

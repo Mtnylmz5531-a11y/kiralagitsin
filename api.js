@@ -1,4 +1,4 @@
-// Kiraz veri katmanı.
+// Kirala Gitsin veri katmanı.
 // config.js içinde SUPABASE_URL ve SUPABASE_ANON_KEY doluysa Supabase kullanılır,
 // boşsa her şey bu cihazda saklanan örnek verilerle çalışır (demo modu).
 // Demo, sunucudaki kuralların (supabase/schema.sql) aynısını uygular.

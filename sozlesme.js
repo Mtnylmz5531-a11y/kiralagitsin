@@ -3,7 +3,7 @@
 // böylece sunucudaki (dondurulan) sözleşme ile uygulamadaki önizleme birebir aynı olur.
 // Yayına almadan önce metni bir avukata kontrol ettirin.
 window.SOZLESME = (() => {
-const SURUM = '2026-12-1';
+const SURUM = '2026-12-2';
 const SABLON = `KİRALAMA SÖZLEŞMESİ (TAŞINIR MAL KİRASI)
 Sözleşme no: {{TALEP_NO}}
 
@@ -18,7 +18,7 @@ T.C. kimlik no: {{KIRACI_TC}}
 Adres: {{KIRACI_ADRES}}
 Telefon: {{KIRACI_TEL}}
 
-Kiraz uygulaması ("Platform") tarafları buluşturan bir aracı hizmettir; bu sözleşmenin tarafı değildir.
+Kirala Gitsin uygulaması ("Platform") tarafları buluşturan bir aracı hizmettir; bu sözleşmenin tarafı değildir.
 
 MADDE 2 – KONU
 Bu sözleşme, aşağıda belirtilen taşınır malın ("Ürün") kira bedeli karşılığında Kiracının kullanımına bırakılmasına ilişkindir ve 6098 sayılı Türk Borçlar Kanunu'nun (TBK) kira sözleşmesine ilişkin hükümlerine (m. 299 vd.) tabidir.

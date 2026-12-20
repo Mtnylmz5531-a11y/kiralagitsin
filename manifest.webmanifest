@@ -1,6 +1,6 @@
 {
-  "name": "Kiraz – eşya ve kıyafet kiralama",
-  "short_name": "Kiraz",
+  "name": "Kirala Gitsin – eşya ve kıyafet kiralama",
+  "short_name": "Kirala Gitsin",
   "lang": "tr",
   "start_url": "./index.html",
   "scope": "./",

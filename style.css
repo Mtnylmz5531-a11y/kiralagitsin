@@ -37,7 +37,7 @@ svg{flex:none}
 .bar{display:flex;align-items:center;gap:10px}
 .bar h1,.bar h2{flex:1}
 .logo{display:flex;align-items:center;gap:8px;font-weight:900;font-size:26px;letter-spacing:-.02em;color:var(--kiraz);flex:1}
-.logo svg{width:30px;height:30px}
+.logo img{width:32px;height:32px;border-radius:9px}
 .ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--bg2)}
 .ib svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .ib.on svg{fill:var(--kiraz);stroke:var(--kiraz)}
