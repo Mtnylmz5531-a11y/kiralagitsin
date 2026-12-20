@@ -94,9 +94,9 @@ function demo() {
         {id: 't-o2', ilan: 'i-2', kiraci: 'u-ayse', sahip: 'u-zeynep', baslangic: gecmis(30), bitis: gecmis(29), tutar: 800, notu: '', durum: 'tamamlandi', created_at: new Date(Date.now() - 35 * 864e5).toISOString()},
       ],
       degerlendirmeler: [
-        {talep: 't-o1', yazan: 'u-zeynep', hedef: 'u-ayse', ilan: 'i-1', rol: 'kiraci', puan: 5, yorum: 'Makine tertemizdi, her şeyi anlattı. Teşekkürler!', created_at: new Date(Date.now() - 37 * 864e5).toISOString()},
+        {talep: 't-o1', yazan: 'u-zeynep', hedef: 'u-ayse', ilan: 'i-1', rol: 'kiraci', puan: 5, urun_puan: 5, yorum: 'Makine tertemizdi, her şeyi anlattı. Teşekkürler!', created_at: new Date(Date.now() - 37 * 864e5).toISOString()},
         {talep: 't-o1', yazan: 'u-ayse', hedef: 'u-zeynep', ilan: 'i-1', rol: 'sahip', puan: 5, yorum: 'Zamanında ve eksiksiz iade etti.', created_at: new Date(Date.now() - 37 * 864e5).toISOString()},
-        {talep: 't-o2', yazan: 'u-ayse', hedef: 'u-zeynep', ilan: 'i-2', rol: 'kiraci', puan: 4, yorum: 'Elbise fotoğraftaki gibiydi.', created_at: new Date(Date.now() - 28 * 864e5).toISOString()},
+        {talep: 't-o2', yazan: 'u-ayse', hedef: 'u-zeynep', ilan: 'i-2', rol: 'kiraci', puan: 5, urun_puan: 4, yorum: 'Elbise fotoğraftaki gibiydi.', yanit: 'Teşekkürler, yine bekleriz!', created_at: new Date(Date.now() - 28 * 864e5).toISOString()},
       ],
       mesajlar: [], favoriler: [], sikayetler: [], engeller: []};
   }
@@ -188,6 +188,22 @@ function demo() {
     bildirimVar: false,
     async vapidAnahtar() { throw new Error('Demo modunda bildirim yok.'); },
     async cihazKaydet() {}, async cihazSil() {}, async bildirimDene() {},
+    async hesapDurumu() { return {yonetici: false, askida: false, askida_neden: '', acik_sikayet: 0, acik_destek: 0}; },
+    async yonetimSikayetler() { return []; }, async yonetimKarar() {}, async yonetimAskidanAl() {}, async yonetimIlanGeriAl() {},
+    async yonetimDestek() { return []; }, async yonetimDestekYanit() {},
+    async destekGonder(d) {
+      if (String(d.konu || '').trim().length < 2) throw new Error('Konu yaz');
+      if (String(d.mesaj || '').trim().length < 10) throw new Error('Mesajını biraz daha ayrıntılı yaz');
+      (D.destek ||= []).unshift({id: uid(), kullanici: ben(), konu: d.konu.trim(), mesaj: d.mesaj.trim(), eposta: d.eposta || '', durum: 'acik', yanit: '', created_at: new Date().toISOString()}); kaydet();
+    },
+    async desteklerim() { return (D.destek || []).filter(x => x.kullanici === ben()); },
+    async sifreDegistir() { sart(); },
+    async verilerim() {
+      const me = sart();
+      return {hazirlanma: new Date().toISOString(), hesap: {id: me}, profil: kisi(me) || null,
+        ilanlar: D.ilanlar.filter(i => i.sahip === me), talepler: D.talepler.filter(t => t.kiraci === me || t.sahip === me),
+        mesajlar: D.mesajlar.filter(m => m.gonderen === me || m.alici === me), favoriler: D.favoriler.filter(f => f.kullanici === me)};
+    },
     async hesapSil() {
       const me = sart();
       if (D.talepler.some(t => (t.kiraci === me || t.sahip === me) && AKTIF_KIRA.includes(t.durum)))
@@ -302,9 +318,24 @@ function demo() {
       const rol = t?.kiraci === me ? 'kiraci' : t?.sahip === me ? 'sahip' : null;
       if (!t || t.durum !== 'tamamlandi' || !rol) throw new Error('Yalnızca tamamlanan kiralamalar değerlendirilebilir');
       if (D.degerlendirmeler.some(x => x.talep === t.id && x.yazan === me)) throw new Error('Bu kiralamayı zaten değerlendirdin');
-      D.degerlendirmeler.push({talep: t.id, yazan: me, hedef: rol === 'kiraci' ? t.sahip : t.kiraci, ilan: t.ilan, rol, puan: d.puan, yorum: d.yorum || '', created_at: new Date().toISOString()});
+      D.degerlendirmeler.push({talep: t.id, yazan: me, hedef: rol === 'kiraci' ? t.sahip : t.kiraci, ilan: t.ilan, rol, puan: d.puan, urun_puan: rol === 'kiraci' ? d.urunPuan || null : null, yorum: (d.yorum || '').trim(), yanit: '', created_at: new Date().toISOString()});
       kaydet();
     },
+    async ilanDegerlendirmeleri(ilan) { return D.degerlendirmeler.filter(d => d.ilan === ilan && d.rol === 'kiraci').sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+    async ilanPuanlari(idler) {
+      const r = {};
+      for (const d of D.degerlendirmeler) if (d.rol === 'kiraci' && idler.includes(d.ilan)) { const x = r[d.ilan] ||= {t: 0, sayi: 0}; x.t += d.urun_puan || d.puan; x.sayi++; }
+      for (const k in r) r[k] = {ort: Math.round(r[k].t / r[k].sayi * 10) / 10, sayi: r[k].sayi};
+      return r;
+    },
+    async degerlendirmeYanitla(y, yanit) {
+      const me = sart(), v = String(yanit || '').trim();
+      if (v.length < 2 || v.length > 500) throw new Error('Yanıt 2–500 karakter olmalı');
+      const d = D.degerlendirmeler.find(x => x.talep === y.talep && x.yazan === y.yazan && x.hedef === me);
+      if (!d) throw new Error('Yalnızca hakkındaki değerlendirmeye yanıt verebilirsin');
+      d.yanit = v; d.yanit_at = new Date().toISOString(); kaydet();
+    },
+    async yonetimDegerlendirmeSil() { throw new Error('Bu işlem yalnızca yöneticiler içindir.'); },
   };
 }
 
@@ -351,6 +382,34 @@ function supa() {
     async cihazKaydet(tur, token) { sart(); const {error} = await sb.rpc('cihaz_kaydet', {p_tur: tur, p_token: token}); hata(error); },
     async cihazSil(token) { if (!me || !token) return; try { await sb.rpc('cihaz_sil', {p_token: token}); } catch {} },
     async bildirimDene() { sart(); const {error} = await sb.rpc('bildirim_dene'); hata(error); },
+    // Hesap durumu, yönetim ve destek
+    async hesapDurumu() {
+      if (!me) return {yonetici: false, askida: false, askida_neden: '', acik_sikayet: 0, acik_destek: 0};
+      const {data, error} = await sb.rpc('hesap_durumu'); hata(error); return data;
+    },
+    async yonetimSikayetler(acik) { const {data, error} = await sb.rpc('yonetim_sikayetler', {p_acik: acik}); hata(error); return data || []; },
+    async yonetimKarar(k) {
+      const {error} = await sb.rpc('yonetim_karar', {p_sikayet: k.id, p_gecerli: k.gecerli, p_karar: k.karar || '', p_ilan_kaldir: !!k.ilanKaldir, p_askiya_al: !!k.askiyaAl});
+      hata(error);
+    },
+    async yonetimAskidanAl(k) { const {error} = await sb.rpc('yonetim_askidan_al', {p_kullanici: k}); hata(error); },
+    async yonetimIlanGeriAl(i) { const {error} = await sb.rpc('yonetim_ilan_geri_al', {p_ilan: i}); hata(error); },
+    async destekGonder({konu, mesaj, eposta}) { const {error} = await sb.rpc('destek_gonder', {p_konu: konu, p_mesaj: mesaj, p_eposta: eposta || ''}); hata(error); },
+    async desteklerim() { if (!me) return []; const {data, error} = await sb.from('destek').select('*').eq('kullanici', me).order('created_at', {ascending: false}).limit(50); hata(error); return data; },
+    async yonetimDestek(acik) { const {data, error} = await sb.rpc('yonetim_destek', {p_acik: acik}); hata(error); return data || []; },
+    async yonetimDestekYanit(id, yanit) { const {error} = await sb.rpc('yonetim_destek_yanit', {p_id: id, p_yanit: yanit}); hata(error); },
+    async sifreDegistir(sifre) { sart(); const {error} = await sb.auth.updateUser({password: sifre}); hata(error); },
+    async verilerim() {
+      sart();
+      const al = async (t, q) => { const {data} = await q(sb.from(t).select('*')); return data || []; };
+      const [profil, ilanlar, talepler, mesajlar, favoriler, degerlendirmeler, engeller, destek, sikayetler] = await Promise.all([
+        al('profiles', q => q.eq('id', me)), al('ilanlar', q => q.eq('sahip', me)), al('talepler', q => q.or(`kiraci.eq.${me},sahip.eq.${me}`)),
+        al('mesajlar', q => q.or(`gonderen.eq.${me},alici.eq.${me}`).limit(5000)), al('favoriler', q => q.eq('kullanici', me)),
+        al('degerlendirmeler', q => q.or(`yazan.eq.${me},hedef.eq.${me}`)), al('engeller', q => q.eq('engelleyen', me)),
+        al('destek', q => q.eq('kullanici', me)), al('sikayetler', q => q.eq('sikayet_eden', me))]);
+      const {data: u} = await sb.auth.getUser();
+      return {hazirlanma: new Date().toISOString(), hesap: {id: me, eposta: u?.user?.email || ''}, profil: profil[0] || null, ilanlar, talepler, mesajlar, favoriler, degerlendirmeler, engeller, destek, sikayetler};
+    },
     async hesapSil() {
       sart();
       const {data: aktif} = await sb.from('talepler').select('id').in('durum', AKTIF_KIRA).limit(1);
@@ -463,9 +522,20 @@ function supa() {
       const {data: t} = await sb.from('talepler').select('*').eq('id', d.talep).maybeSingle();
       const rol = t?.kiraci === me ? 'kiraci' : t?.sahip === me ? 'sahip' : null;
       if (!t || !rol) throw new Error('Talep bulunamadı');
-      const {error} = await sb.from('degerlendirmeler').insert({talep: t.id, yazan: me, hedef: rol === 'kiraci' ? t.sahip : t.kiraci, ilan: t.ilan, rol, puan: d.puan, yorum: d.yorum || ''});
+      const {error} = await sb.from('degerlendirmeler').insert({talep: t.id, yazan: me, hedef: rol === 'kiraci' ? t.sahip : t.kiraci, ilan: t.ilan, rol, puan: d.puan, urun_puan: rol === 'kiraci' ? d.urunPuan || null : null, yorum: d.yorum || ''});
       hata(error);
     },
+    async ilanDegerlendirmeleri(ilan) {
+      if (!UUID.test(ilan || '')) return [];
+      const {data, error} = await sb.from('degerlendirmeler').select('*').eq('ilan', ilan).eq('rol', 'kiraci').order('created_at', {ascending: false}).limit(100); hata(error); return data;
+    },
+    async ilanPuanlari(idler) {
+      const ids = [...new Set(idler)].filter(x => UUID.test(x)); if (!ids.length) return {};
+      const {data} = await sb.from('ilan_puanlari').select('*').in('ilan', ids);
+      return Object.fromEntries((data || []).map(p => [p.ilan, {ort: +p.ort, sayi: p.sayi}]));
+    },
+    async degerlendirmeYanitla(y, yanit) { const {error} = await sb.rpc('degerlendirme_yanitla', {p_talep: y.talep, p_yazan: y.yazan, p_yanit: yanit}); hata(error); },
+    async yonetimDegerlendirmeSil(y, neden) { const {error} = await sb.rpc('yonetim_degerlendirme_sil', {p_talep: y.talep, p_yazan: y.yazan, p_neden: neden}); hata(error); },
   };
 }
 

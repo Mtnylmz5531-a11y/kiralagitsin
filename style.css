@@ -272,3 +272,31 @@ html.kilitli,html.kilitli body{overflow:hidden;overscroll-behavior:none}
 .iki>*{min-width:0}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:48px;line-height:22px}
 input[type=date]::-webkit-date-and-time-value{text-align:left}
+/* Değerlendirmeler */
+.kpuan{color:#b45309;font-weight:700}
+.puan-ozet{text-decoration:none;margin-top:6px}
+.yy{color:#d97706;letter-spacing:1px;font-weight:400}.yy .bos-y{color:var(--line)}
+.yorum .yazar{text-decoration:none;color:var(--ink)}
+.yorum .hangi{display:block;color:var(--soft);font-size:13px;margin-top:2px}
+.yorum .puanlar{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--soft);margin-top:4px}
+.yanit{background:var(--bg2);border-radius:12px;padding:8px 12px;margin-top:8px;font-size:14px}
+.yanit b{color:var(--ink);font-size:13px;letter-spacing:0}.yanit p{margin:2px 0 0}
+.yorum-eylem{display:flex;gap:16px;margin-top:6px;font-size:14px}
+.yorum-eylem .link{min-height:32px}
+.link.soluk{color:var(--soft)}.link.kirmizi{color:#c1121f}
+.soluk{color:var(--soft)}
+.dagilim{display:flex;gap:18px;align-items:center;margin-bottom:6px}
+.dagilim .buyuk{display:flex;flex-direction:column;align-items:center;min-width:90px}
+.dagilim .buyuk>b{font-size:36px;line-height:1}
+.dagilim .buyuk small{color:var(--soft);font-size:12px}
+.cubuklar{flex:1;display:grid;gap:3px;font-size:12px;color:var(--soft)}
+.cubuklar div{display:grid;grid-template-columns:24px 1fr 22px;gap:6px;align-items:center}
+.cubuklar i{display:block;height:7px;background:var(--bg2);border-radius:4px;overflow:hidden}
+.cubuklar em{display:block;height:100%;background:#f59e0b}
+.puan-satir{margin:6px 0 10px;text-align:center}.puan-satir b{display:block;margin-bottom:4px}
+/* Yönetim ve destek */
+.satir-ara{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.destek-kart,.sikayet-kart{display:grid;gap:6px;margin-bottom:12px}
+.sikayet-kart img.mini{width:52px;height:52px;border-radius:10px;object-fit:cover;flex:none}
+.etiket.yesil{background:#dcfce7;color:#166534}.etiket.kirmizi{background:#fee2e2;color:#991b1b}
+.menu .sag .rozet{margin-left:6px}

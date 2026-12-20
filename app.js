@@ -74,7 +74,10 @@ function galeriAc(fotolar, k) {
 }
 
 // ============================================================ durum
-let ME = null, PROFIL = null, FAV = new Set(), ENGEL = new Set();
+let ME = null, PROFIL = null, FAV = new Set(), ENGEL = new Set(), HESAP = {};
+const PUAN = {}; // ilan id -> {ort, sayi}
+const YORUM = new Map(); // 'talep|yazan' -> değerlendirme
+async function puanYukle(liste) { try { Object.assign(PUAN, await Api.ilanPuanlari(liste.map(i => i.id))); } catch {} }
 let yigin = [{v: 'kesfet', p: {}}];
 let filtre = {q: '', kategori: '', il: '', sirala: 'yeni', tur: '', beden: '', cinsiyet: ''};
 let zaman = null;
@@ -95,10 +98,12 @@ async function oturumYukle() {
   PROFIL = ME ? (await Api.profiller([ME]))[0] || {id: ME, ad: '', telefon: '', sehir: '', tc_kimlik: '', adres: ''} : null;
   FAV = new Set(await Api.favoriler());
   ENGEL = new Set(await Api.engellenenler());
+  try { HESAP = await Api.hesapDurumu() || {}; } catch { HESAP = {}; }
   rozetler();
   bildirimYenile();
 }
 async function rozetler() {
+  $('#profilDot').hidden = !(ME && HESAP.yonetici && (HESAP.acik_sikayet || HESAP.acik_destek));
   if (!ME) { $('#talepDot').hidden = $('#mesajDot').hidden = true; return; }
   try {
     const [t, m] = await Promise.all([Api.talepler(), Api.tumMesajlar()]);
@@ -200,6 +205,8 @@ async function liste(devam = false) {
   const {liste: r, dahaVar} = await Api.ilanlar(f, listeSayfa);
   if (n !== listeNo || !$('#sonuc')) return;
   const g = r.filter(i => !ENGEL.has(i.sahip));
+  await puanYukle(g);
+  if (n !== listeNo || !$('#sonuc')) return;
   const ek = [filtre.il, filtre.kategori && kat(filtre.kategori).ad, filtre.tur, filtre.beden && 'beden ' + filtre.beden, filtre.cinsiyet].filter(Boolean).join(' · ');
   if (devam) $('#sonuc').insertAdjacentHTML('beforeend', g.map(kart).join(''));
   else $('#sonuc').innerHTML = g.length ? g.map(kart).join('') : `<div class="bos" style="grid-column:1/-1"><b>Sonuç bulunamadı</b>Farklı bir kelime, kategori, beden ya da il dene.</div>`;
@@ -212,10 +219,18 @@ function kart(i) {
   return `<div class="kart" role="link" tabindex="0" data-ilan="${e(i.id)}">
     <div class="foto">${kapak(i)}</div>
     ${i.sahip !== ME ? `<button class="fav ${FAV.has(i.id) ? 'on' : ''}" data-fav="${e(i.id)}" aria-label="${FAV.has(i.id) ? 'Favorilerden çıkar' : 'Favorilere ekle'}">${ic(I.kalp)}</button>` : ''}
-    ${i.aktif ? (i.kategori === 'giyim' && o.beden ? `<span class="beden">${e(o.beden)}</span>` : '') : '<span class="pasif">Yayında değil</span>'}
-    <b>${e(i.baslik)}</b><span class="fiyat">${enUcuz(i)}</span><small>${e(i.ilce)}, ${e(i.il)}</small></div>`;
+    ${i.aktif ? (i.kategori === 'giyim' && o.beden ? `<span class="beden">${e(o.beden)}</span>` : '') : `<span class="pasif">${i.kaldirildi ? 'Kaldırıldı' : 'Yayında değil'}</span>`}
+    <b>${e(i.baslik)}</b><span class="fiyat">${enUcuz(i)}</span><small>${e(i.ilce)}, ${e(i.il)}${PUAN[i.id] ? ` · <span class="kpuan">★ ${PUAN[i.id].ort.toLocaleString('tr-TR')} (${PUAN[i.id].sayi})</span>` : ''}</small></div>`;
 }
 V.addEventListener('click', ev => {
+  const yk = ev.target.closest('[data-kisi]');
+  if (yk) { ev.stopPropagation(); return git('kullanici', {id: yk.dataset.kisi}); }
+  const ya = ev.target.closest('[data-yanitla]');
+  if (ya) return yanitSayfa(YORUM.get(ya.dataset.yanitla));
+  const yb = ev.target.closest('[data-ybildir]');
+  if (yb) { const y = YORUM.get(yb.dataset.ybildir); return sikayetSayfa({ilan: y.ilan, kullanici: y.yazan, yorum: y}); }
+  const yr = ev.target.closest('[data-ykaldir]');
+  if (yr) return yorumKaldirSayfa(YORUM.get(yr.dataset.ykaldir));
   const f = ev.target.closest('[data-fav]');
   if (f) { ev.stopPropagation(); return favori(f.dataset.fav, f); }
   const k = ev.target.closest('[data-ilan]');
@@ -239,13 +254,13 @@ G.detay = async ({id}) => {
   const i = await Api.ilan(id);
   if (!ok()) return;
   if (!i) { V.innerHTML = ust('İlan') + '<div class="bos"><b>İlan bulunamadı</b>Kaldırılmış ya da yayından çekilmiş olabilir.</div>'; return; }
-  const [[sahip], adres, dolu, yorumlar] = await Promise.all([Api.profiller([i.sahip]), ME ? Api.adres(i.id) : null, Api.dolu(i.id), Api.degerlendirmeler(i.sahip)]);
+  const [[sahip], adres, dolu, yorumlar, ilanYorum] = await Promise.all([Api.profiller([i.sahip]), ME ? Api.adres(i.id) : null, Api.dolu(i.id), Api.degerlendirmeler(i.sahip), Api.ilanDegerlendirmeleri(i.id)]);
+  const yAd = await yorumAdlari(ilanYorum);
   if (!ok()) return;
   const benim = i.sahip === ME;
   const fotolar = i.fotolar?.length ? i.fotolar : [null];
   const tel = (i.telefon_goster && i.telefon) || (!benim && adres?.telefon) || '';
   const c = kat(i.kategori), o = i.ozellikler || {};
-  const ilanYorum = yorumlar.filter(y => y.rol === 'kiraci');
   V.innerHTML = `
   <div class="galeri">
     <div class="kaydir" id="kaydir" tabindex="0" aria-label="Fotoğraflar">${fotolar.map((f, n) => f ? `<img src="${e(f)}" alt="${e(i.baslik)} – fotoğraf ${n + 1}" data-tam="${n}">` : ph(i.kategori)).join('')}</div>
@@ -254,7 +269,8 @@ G.detay = async ({id}) => {
     ${fotolar.length > 1 ? `<span class="sayac" id="sayac">1 / ${fotolar.length}</span>` : ''}
   </div>
   <div class="icerik">
-    <div><span class="etiket">${e(c.ad)}</span>${i.aktif ? '' : ' <span class="etiket">Yayında değil</span>'}<h1 style="margin-top:8px">${e(i.baslik)}</h1>
+    <div><span class="etiket">${e(c.ad)}</span>${i.aktif ? '' : ` <span class="etiket">${i.kaldirildi ? 'Kaldırıldı' : 'Yayında değil'}</span>`}<h1 style="margin-top:8px">${e(i.baslik)}</h1>
+      ${ilanYorum.length ? `<button class="link puan-ozet" id="dPuanGit">${yildiz(urunOrt(ilanYorum), ilanYorum.length)}</button>` : ''}
       <p class="konum">${ic(I.konum)}${e([i.mahalle, i.ilce, i.il].filter(Boolean).join(', '))}</p></div>
     <div class="fiyatlar">
       ${i.gunluk != null ? `<div><small>Günlük</small><b>${para(i.gunluk)}</b></div>` : ''}
@@ -274,6 +290,7 @@ G.detay = async ({id}) => {
     ${dolu.length ? `<div class="not"><b>Dolu tarihler:</b> ${dolu.map(d => `${tarih(d.baslangic)} – ${tarih(d.bitis)}`).join(', ')}</div>` : ''}
     ${adres ? `<div class="not"><b>Açık adres${benim ? ' (yalnızca onaylanan kiracılar görür)' : ''}:</b><br>${e(adres.acik_adres || 'Girilmemiş')}${benim ? `<br><b>Telefon:</b> ${e(adres.telefon)}${i.telefon_goster ? ' (ilanda görünüyor)' : ' (yalnızca onaylanan kiracılar görür)'}` : ''}</div>` : !benim ? '<div class="not">Açık adres' + (i.telefon_goster ? '' : ' ve telefon') + ', kiralama talebin onaylandığında burada görünür.</div>' : ''}
     <div class="guven">${ic(I.kalkan)}<div><b>Sözleşmeli kiralama</b>Talep onaylanınca iki tarafın kimlik bilgileriyle bir kiralama sözleşmesi oluşur. Teslim ve iade uygulamada kayıt altına alınır. <button class="link" id="dOnizle">Sözleşmeyi önizle</button></div></div>
+    ${benim && i.kaldirildi ? `<div class="not uyari"><b>Bu ilan kurallara aykırı bulunduğu için kaldırıldı.</b>${i.kaldirma_nedeni ? `<br>Neden: ${e(i.kaldirma_nedeni)}` : ''}<br>Yanlışlık olduğunu düşünüyorsan Profil → Bize yaz bölümünden bildir.</div>` : ''}
     ${benim && i.urun_degeri == null ? '<div class="not uyari"><b>Ürün değeri eksik.</b> Kiralama talebi alabilmek için ilanı düzenleyip ürün değerini gir.</div>' : ''}
     <div class="kutu">
       <button class="kisi satir" id="dSahip" style="padding:0"><span class="avatar">${basHarf(sahip?.ad)}</span><div><b>${e(sahip?.ad || 'Kullanıcı')}</b><small>${benim ? 'Senin ilanın' : 'İlan sahibi'}${sahip?.sehir ? ' · ' + e(sahip.sehir) : ''}</small>${yildiz(ortalama(yorumlar), yorumlar.length)}</div></button>
@@ -282,10 +299,10 @@ G.detay = async ({id}) => {
         ${tel ? `<a class="btn cizgi" href="tel:${e(tel.replace(/[^\d+]/g, ''))}">${ic(I.tel)}${e(tel)}</a>` : ''}
       </div>` : `<div class="row">
         <button class="btn" id="dDuzenle">Düzenle</button>
-        <button class="btn" id="dAktif">${i.aktif ? 'Yayından kaldır' : 'Yayına al'}</button>
+        <button class="btn" id="dAktif" ${i.kaldirildi ? 'disabled' : ''}>${i.aktif ? 'Yayından kaldır' : 'Yayına al'}</button>
         <button class="btn kirmizi" id="dSil">Sil</button></div>`}
     </div>
-    ${ilanYorum.length ? `<div><h2 style="margin-bottom:8px">Kiracı yorumları</h2>${ilanYorum.slice(0, 3).map(yorumKart).join('')}${ilanYorum.length > 3 ? '<button class="link" id="dTumYorum">Tüm yorumları gör</button>' : ''}</div>` : ''}
+<div id="dYorumlar"><h2 style="margin-bottom:8px">Ürün değerlendirmeleri</h2>${ilanYorum.length ? puanDagilim(ilanYorum) + `<div id="dYListe">${ilanYorum.slice(0, 5).map(y => yorumKart(y, {adlar: yAd})).join('')}</div>${ilanYorum.length > 5 ? `<button class="link" id="dTumYorum">Tüm değerlendirmeleri gör (${ilanYorum.length})</button>` : ''}` : '<p class="soluk">Bu ürün henüz değerlendirilmedi. Kiralayan herkes, kiralama tamamlanınca ürünü ve ilan sahibini puanlayabilir; yorumlar herkese açıktır.</p>'}</div>
     ${!benim && i.urun_degeri == null ? '<div class="not">İlan sahibi sözleşme için gereken ürün değerini henüz girmediği için bu ilana şu an kiralama talebi gönderilemiyor. Mesajla sorabilirsin.</div>' : ''}
     <div class="linkler">${!benim ? '<button id="dSikayet">Bu ilanı şikâyet et</button>' : ''}</div>
   </div>
@@ -296,7 +313,8 @@ G.detay = async ({id}) => {
   k.addEventListener('keydown', ev => { if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') k.scrollBy({left: (ev.key === 'ArrowRight' ? 1 : -1) * k.clientWidth, behavior: 'smooth'}); });
   k.addEventListener('click', ev => { const im = ev.target.closest('[data-tam]'); if (im) galeriAc(i.fotolar, +im.dataset.tam); });
   $('#dSahip').onclick = () => git('kullanici', {id: i.sahip});
-  $('#dTumYorum')?.addEventListener('click', () => git('kullanici', {id: i.sahip}));
+  $('#dTumYorum')?.addEventListener('click', ev => { $('#dYListe').innerHTML = ilanYorum.map(y => yorumKart(y, {adlar: yAd})).join(''); ev.currentTarget.remove(); });
+  $('#dPuanGit')?.addEventListener('click', () => $('#dYorumlar').scrollIntoView({behavior: 'smooth'}));
   $('#dOnizle').onclick = () => sozlesmeGoster(S.onizle({ilan: i, adres, kiraci: benim ? null : PROFIL, sahip: benim ? PROFIL : null}), 'Sözleşme önizlemesi', true);
   if (benim) {
     $('#dDuzenle').onclick = () => git('ilanver', {id: i.id});
@@ -315,7 +333,34 @@ G.detay = async ({id}) => {
     s.querySelector('#mE').onclick = () => ME ? engelleSor(i.sahip, sahip?.ad, () => sekme('kesfet')) : (kapat(), git('giris'));
   };
 };
-const yorumKart = y => `<div class="yorum"><div><b>${'★'.repeat(y.puan)}<span class="bos-y">${'★'.repeat(5 - y.puan)}</span></b><small>${y.rol === 'kiraci' ? 'Kiracı' : 'İlan sahibi'} · ${saat(y.created_at)}</small></div>${y.yorum ? `<p>${e(y.yorum)}</p>` : ''}</div>`;
+const urunOrt = d => d.length ? d.reduce((a, x) => a + (x.urun_puan || x.puan), 0) / d.length : 0;
+const yildizlar = n => `<b class="yy" aria-label="${n} / 5">${'★'.repeat(n)}<span class="bos-y">${'★'.repeat(5 - n)}</span></b>`;
+async function yorumAdlari(liste) {
+  const ids = [...new Set(liste.map(y => y.yazan))];
+  if (!ids.length) return new Map();
+  try { return new Map((await Api.profiller(ids)).map(p => [p.id, p.ad])); } catch { return new Map(); }
+}
+function puanDagilim(d) {
+  const say = [5, 4, 3, 2, 1].map(n => [n, d.filter(y => (y.urun_puan || y.puan) === n).length]);
+  return `<div class="dagilim"><div class="buyuk"><b>${urunOrt(d).toLocaleString('tr-TR', {maximumFractionDigits: 1})}</b>${yildizlar(Math.round(urunOrt(d)))}<small>${d.length} değerlendirme</small></div>
+    <div class="cubuklar">${say.map(([n, k]) => `<div><span>${n}★</span><i><em style="width:${Math.round(k / d.length * 100)}%"></em></i><span>${k}</span></div>`).join('')}</div></div>`;
+}
+// Herkese açık değerlendirme kartı: kim yazdı, hangi kiralama için, ürün ve kişi puanı, değerlendirilenin yanıtı
+function yorumKart(y, {adlar = new Map(), ilanAd = null} = {}) {
+  const k = y.talep + '|' + y.yazan; YORUM.set(k, y);
+  const ad = adlar.get(y.yazan);
+  return `<div class="yorum">
+    <div><button class="link yazar" data-kisi="${e(y.yazan)}">${e(ad || 'Silinmiş kullanıcı')}</button><small>${y.rol === 'kiraci' ? 'Kiracı' : 'İlan sahibi'} · ${saat(y.created_at)}</small></div>
+    ${ilanAd && y.ilan ? `<small class="hangi">${e(ilanAd.get(y.ilan) || 'Kaldırılmış ilan')}</small>` : ''}
+    <div class="puanlar">${y.rol === 'kiraci' && y.urun_puan ? `<span>Ürün ${yildizlar(y.urun_puan)}</span>` : ''}<span>${y.rol === 'kiraci' ? 'İlan sahibi' : 'Kiracı'} ${yildizlar(y.puan)}</span></div>
+    ${y.yorum ? `<p>${e(y.yorum)}</p>` : ''}
+    ${y.yanit ? `<div class="yanit"><b>${y.rol === 'kiraci' ? 'İlan sahibinin yanıtı' : 'Kiracının yanıtı'}</b><p>${e(y.yanit)}</p></div>` : ''}
+    ${ME ? `<div class="yorum-eylem">
+      ${y.hedef === ME ? `<button class="link" data-yanitla="${e(k)}">${y.yanit ? 'Yanıtı düzenle' : 'Yanıtla'}</button>` : ''}
+      ${y.yazan !== ME ? `<button class="link soluk" data-ybildir="${e(k)}">Bildir</button>` : ''}
+      ${HESAP.yonetici ? `<button class="link kirmizi" data-ykaldir="${e(k)}">Kaldır</button>` : ''}</div>` : ''}
+  </div>`;
+}
 
 // Sözleşme için kimlik bilgileri (eksikse) + sözleşme onayı alanları
 function kimlikAlanlari() {
@@ -386,9 +431,9 @@ function kiralaSayfa(i, dolu, adres) {
   };
 }
 
-function sikayetSayfa({ilan, kullanici}) {
-  const nedenler = ['Sahte veya yanıltıcı ilan', 'Uygunsuz içerik', 'Dolandırıcılık şüphesi', 'Ürün iade edilmedi', 'Yasaklı ürün', 'Taciz veya hakaret', 'Diğer'];
-  const s = ac(`<h2>Şikâyet et</h2><form id="sf">
+function sikayetSayfa({ilan, kullanici, yorum}) {
+  const nedenler = yorum ? ['Hakaret veya taciz içeren değerlendirme', 'Gerçek dışı değerlendirme', 'Kişisel bilgi paylaşımı', 'Diğer'] : ['Sahte veya yanıltıcı ilan', 'Uygunsuz içerik', 'Dolandırıcılık şüphesi', 'Ürün iade edilmedi', 'Yasaklı ürün', 'Taciz veya hakaret', 'Diğer'];
+  const s = ac(`<h2>${yorum ? 'Değerlendirmeyi bildir' : 'Şikâyet et'}</h2>${yorum ? `<div class="not">${yildizlar(yorum.puan)} ${e(yorum.yorum || '(yorumsuz)')}</div>` : ''}<form id="sf">
     <fieldset>${nedenler.map((n, k) => `<label class="onay"><input type="radio" name="n" value="${e(n)}" ${k ? '' : 'checked'}>${e(n)}</label>`).join('')}</fieldset>
     <label>Açıklama <small>(isteğe bağlı)</small><textarea id="sa" maxlength="1000"></textarea></label>
     <button class="btn ana" id="sg">Gönder</button>
@@ -396,9 +441,36 @@ function sikayetSayfa({ilan, kullanici}) {
   s.querySelector('#sf').onsubmit = ev => {
     ev.preventDefault();
     dene(async () => {
-      await Api.sikayet({ilan: ilan || null, kullanici: kullanici || null, neden: s.querySelector('input[name=n]:checked').value, aciklama: s.querySelector('#sa').value.trim()});
+      const ac2 = s.querySelector('#sa').value.trim();
+      await Api.sikayet({ilan: ilan || null, kullanici: kullanici || null, neden: s.querySelector('input[name=n]:checked').value,
+        aciklama: (yorum ? `[Değerlendirme ${yorum.talep}] "${(yorum.yorum || '').slice(0, 300)}"\n` : '') + ac2});
       kapat(); toast('Şikâyetin alındı. Teşekkürler.');
     }, s.querySelector('#sg'));
+  };
+}
+function yanitSayfa(y) {
+  if (!y) return;
+  const s = ac(`<h2>Değerlendirmeye yanıt ver</h2><div class="not">${yildizlar(y.puan)} ${e(y.yorum || '(yorumsuz)')}</div>
+    <form id="yf" novalidate><label>Yanıtın <small>(herkese açık, en fazla 500 karakter)</small><textarea id="yt" maxlength="500" required>${e(y.yanit || '')}</textarea></label>
+    <p class="kucuk">Yanıtın yorumun altında herkese görünür. Kişisel bilgi, telefon ya da hakaret içermemeli.</p>
+    <p class="hata" id="yh" role="alert"></p><button class="btn ana" id="yg">Yanıtı yayınla</button></form>`);
+  s.querySelector('#yf').onsubmit = ev => {
+    ev.preventDefault();
+    const v = s.querySelector('#yt').value.trim();
+    if (v.length < 2) { s.querySelector('#yh').textContent = 'Yanıtını yaz.'; return; }
+    dene(async () => { await Api.degerlendirmeYanitla(y, v); kapat(); toast('Yanıtın yayınlandı'); ciz(); }, s.querySelector('#yg'));
+  };
+}
+function yorumKaldirSayfa(y) {
+  if (!y) return;
+  const s = ac(`<h2>Değerlendirmeyi kaldır</h2><div class="not">${yildizlar(y.puan)} ${e(y.yorum || '(yorumsuz)')}</div>
+    <form id="kf" novalidate><label>Neden <small>(yazana bildirim olarak gider)</small><input id="kn" maxlength="150" placeholder="Örn. Hakaret içeriyor"></label>
+    <p class="hata" id="kh" role="alert"></p><button class="btn kirmizi tam" id="kg">Kaldır</button></form>`);
+  s.querySelector('#kf').onsubmit = ev => {
+    ev.preventDefault();
+    const v = s.querySelector('#kn').value.trim();
+    if (v.length < 5) { s.querySelector('#kh').textContent = 'Nedeni yaz (en az 5 karakter).'; return; }
+    dene(async () => { await Api.yonetimDegerlendirmeSil(y, v); kapat(); toast('Değerlendirme kaldırıldı'); ciz(); }, s.querySelector('#kg'));
   };
 }
 function engelleSor(k, ad, sonra) {
@@ -714,16 +786,21 @@ function gecikmeSayfa(t, i, s) {
   }, ev.currentTarget);
 }
 function puanSayfa(t, karsi) {
-  let puan = 0;
-  const s = ac(`<h2>${e(karsi?.ad || 'Kullanıcı')} nasıldı?</h2><form id="pf" novalidate>
-    <div class="yildizlar" role="radiogroup" aria-label="Puan">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} yıldız" data-y="${n}">★</button>`).join('')}</div>
-    <label>Yorum <small>(isteğe bağlı, herkese açık)</small><textarea id="py" maxlength="500" placeholder="${t.kiraci === ME ? 'Ürün ilandaki gibi miydi? Teslim nasıldı?' : 'Ürünü zamanında ve sağlam iade etti mi?'}"></textarea></label>
+  const kiraci = t.kiraci === ME, puan = {kisi: 0, urun: 0};
+  const satir = (k, baslik) => `<div class="puan-satir"><b>${baslik}</b><div class="yildizlar" role="radiogroup" aria-label="${baslik}" data-grup="${k}">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n} yıldız" data-y="${n}">★</button>`).join('')}</div></div>`;
+  const s = ac(`<h2>Kiralamayı değerlendir</h2><p class="kucuk">Puanın ve yorumun adınla birlikte herkese açık görünür; ${e(karsi?.ad || 'karşı taraf')} yorumuna herkese açık yanıt verebilir.</p><form id="pf" novalidate>
+    ${kiraci ? satir('urun', 'Ürün ilandaki gibi miydi?') : ''}
+    ${satir('kisi', kiraci ? `İlan sahibi (${e(karsi?.ad || 'Kullanıcı')})` : `Kiracı (${e(karsi?.ad || 'Kullanıcı')})`)}
+    <label>Yorum <small>(isteğe bağlı, herkese açık)</small><textarea id="py" maxlength="500" placeholder="${kiraci ? 'Ürünün durumu, teslim ve iletişim nasıldı?' : 'Ürünü zamanında ve sağlam iade etti mi?'}"></textarea></label>
     <p class="hata" id="ph" role="alert"></p><button class="btn ana" id="pg">Gönder</button></form>`);
-  s.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { puan = +b.dataset.y; s.querySelectorAll('[data-y]').forEach(x => { x.classList.toggle('on', +x.dataset.y <= puan); x.setAttribute('aria-checked', +x.dataset.y === puan); }); });
+  s.querySelectorAll('[data-grup]').forEach(g => g.querySelectorAll('[data-y]').forEach(b => b.onclick = () => {
+    const v = puan[g.dataset.grup] = +b.dataset.y;
+    g.querySelectorAll('[data-y]').forEach(x => { x.classList.toggle('on', +x.dataset.y <= v); x.setAttribute('aria-checked', +x.dataset.y === v); });
+  }));
   s.querySelector('#pf').onsubmit = ev => {
     ev.preventDefault();
-    if (!puan) { s.querySelector('#ph').textContent = 'Puan seç.'; return; }
-    dene(async () => { await Api.degerlendir({talep: t.id, puan, yorum: s.querySelector('#py').value.trim()}); kapat(); toast('Teşekkürler!'); ciz(); }, s.querySelector('#pg'));
+    if ((kiraci && !puan.urun) || !puan.kisi) { s.querySelector('#ph').textContent = kiraci ? 'Ürüne ve ilan sahibine puan ver.' : 'Puan seç.'; return; }
+    dene(async () => { await Api.degerlendir({talep: t.id, puan: puan.kisi, urunPuan: kiraci ? puan.urun : null, yorum: s.querySelector('#py').value.trim()}); kapat(); toast('Teşekkürler! Değerlendirmen yayınlandı.'); ciz(); }, s.querySelector('#pg'));
   };
 }
 
@@ -731,21 +808,28 @@ function puanSayfa(t, karsi) {
 G.profil = async p => {
   if (!ME) return G.giris(p || {});
   const ok = canli();
-  const yorum = await Api.degerlendirmeler(ME);
+  const [yorum, hd] = await Promise.all([Api.degerlendirmeler(ME), Api.hesapDurumu().catch(() => HESAP)]);
   if (!ok()) return;
+  HESAP = hd || {}; rozetler();
   const eksik = !Api.profilTamam(PROFIL);
+  const bekleyen = (HESAP.acik_sikayet || 0) + (HESAP.acik_destek || 0);
   V.innerHTML = ust('Profil') + `
     <div class="profil"><span class="avatar">${basHarf(PROFIL?.ad)}</span><div><h2>${e(PROFIL?.ad || 'Kullanıcı')}</h2><small>${e([PROFIL?.sehir, PROFIL?.telefon].filter(Boolean).join(' · '))}</small>${yildiz(ortalama(yorum), yorum.length)}</div></div>
     ${Api.demo ? '<p class="demo" style="margin-top:8px">Demo modu: veriler yalnızca bu cihazda.</p>' : ''}
+    ${HESAP.askida ? `<div class="not uyari"><b>Hesabın askıya alındı.</b> İlan veremez, mesaj ve kiralama talebi gönderemezsin.${HESAP.askida_neden ? `<br>Neden: ${e(HESAP.askida_neden)}` : ''}<br><button class="link" data-git="destek">Bize yaz</button></div>` : ''}
     ${eksik ? '<button class="not uyari tam" id="eksik"><b>Sözleşme bilgilerin eksik.</b> Kiralama yapabilmek için T.C. kimlik numaranı ve adresini ekle ›</button>' : ''}
     <ul class="menu">
+      ${HESAP.yonetici ? `<li><button data-git="yonetim"><b>Yönetim</b> <span class="sag">${bekleyen ? `<span class="rozet">${bekleyen}</span>` : ''}</span></button></li>` : ''}
       <li><button data-git="ilanlarim">İlanlarım</button></li>
       <li><button data-git="favoriler">Favorilerim</button></li>
-      <li><button data-kul>Herkese açık profilim ve yorumlar</button></li>
+      <li><button data-kul>Herkese açık profilim ve değerlendirmeler <span class="sag">${yorum.length ? '★ ' + ortalama(yorum).toLocaleString('tr-TR', {maximumFractionDigits: 1}) : ''}</span></button></li>
       <li><button data-git="duzenle">Profil ve sözleşme bilgilerim</button></li>
       <li><button id="bildirimBtn">Bildirimler <span class="sag" id="bildirimDurum"></span></button></li>
       <li><button data-git="engeller">Engellenen kullanıcılar</button></li>
       <li><button data-metin="destek">Yardım ve güvenli kiralama</button></li>
+      <li><button data-git="destek">Bize yaz / destek taleplerim</button></li>
+      <li><button data-git="sifre">Şifremi değiştir</button></li>
+      <li><button id="verilerim">Verilerimi indir (KVKK)</button></li>
       <li><button data-metin="sartlar">Kullanım şartları</button></li>
       <li><button data-metin="gizlilik">Gizlilik politikası ve KVKK</button></li>
       <li><button id="cikis">Çıkış yap</button></li>
@@ -753,6 +837,16 @@ G.profil = async p => {
     </ul>`;
   $('#eksik')?.addEventListener('click', () => git('duzenle'));
   $('#bildirimBtn').onclick = bildirimSayfa; bildirimEtiketi();
+  $('#verilerim').onclick = ev => dene(async () => {
+    const v = await Api.verilerim(), ad = `kirala-gitsin-verilerim-${Api.bugun()}.json`;
+    const blob = new Blob([JSON.stringify(v, null, 2)], {type: 'application/json'});
+    const dosya = typeof File === 'function' ? new File([blob], ad, {type: 'application/json'}) : null;
+    if (dosya && navigator.canShare?.({files: [dosya]})) { try { await navigator.share({files: [dosya], title: 'Kirala Gitsin verilerim'}); } catch {} return; }
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), {href: url, download: ad});
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast('Verilerin indirildi');
+  }, ev.currentTarget);
   V.querySelector('[data-kul]').onclick = () => git('kullanici', {id: ME});
   V.querySelectorAll('[data-git]').forEach(b => b.onclick = () => git(b.dataset.git));
   V.querySelectorAll('[data-metin]').forEach(b => b.onclick = () => metinSayfa(b.dataset.metin));
@@ -761,6 +855,119 @@ G.profil = async p => {
     await Api.hesapSil(); yerel.yaz(BTOKEN, null); await oturumYukle(); toast('Hesabın silindi'); sekme('kesfet');
   });
 };
+// ---------- YÖNETİM (yalnızca yöneticiler; yetki veritabanında da denetlenir)
+G.yonetim = async ({sekme: sk = 'acik'} = {}) => {
+  if (!ME) return girisGerek('Yönetim');
+  const ok = canli();
+  let veri;
+  try { veri = sk === 'destek' ? [await Api.yonetimDestek(true), await Api.yonetimDestek(false)] : await Api.yonetimSikayetler(sk === 'acik'); }
+  catch (err) { if (!ok()) return; V.innerHTML = ust('Yönetim') + `<div class="bos"><b>Erişim yok</b>${e(err.message)}</div>`; return; }
+  if (!ok()) return;
+  const sekmeler = [['acik', 'Açık şikâyetler', HESAP.acik_sikayet], ['kapali', 'Kapananlar'], ['destek', 'Destek', HESAP.acik_destek]];
+  const ust2 = `<div class="seg" role="group">${sekmeler.map(([k, ad, n]) => `<button aria-pressed="${k === sk}" data-ysekme="${k}">${ad}${n ? ` <span class="rozet">${n}</span>` : ''}</button>`).join('')}</div>`;
+  const kisiBtn = (id, ad, askida) => id ? `<button class="link" data-kisi="${e(id)}">${e(ad || 'Kullanıcı')}</button>${askida ? ' <span class="etiket kirmizi">Askıda</span>' : ''}` : '<span class="soluk">silinmiş</span>';
+  let govde;
+  if (sk === 'destek') {
+    const [acik, kapali] = veri, hepsi = [...acik, ...kapali];
+    const kartD = d => `<div class="kutu destek-kart">
+      <div class="satir-ara"><b>${e(d.konu)}</b><span class="etiket ${d.durum === 'acik' ? '' : 'yesil'}">${d.durum === 'acik' ? 'Bekliyor' : 'Yanıtlandı'}</span></div>
+      <small>${saat(d.created_at)} · ${d.kullanici ? kisiBtn(d.kullanici, d.kullanici_ad) : 'Üye değil'}${d.eposta ? ` · <a href="mailto:${e(d.eposta)}?subject=${encodeURIComponent('Kirala Gitsin destek: ' + d.konu)}">${e(d.eposta)}</a>` : ''}</small>
+      <p class="aciklama">${e(d.mesaj)}</p>
+      ${d.yanit ? `<div class="yanit"><b>Yanıt${d.yanitlayan_ad ? ' – ' + e(d.yanitlayan_ad) : ''}</b><p>${e(d.yanit)}</p></div>` : ''}
+      ${d.kullanici ? `<button class="btn cizgi" data-dyanit="${e(d.id)}">${d.yanit ? 'Yanıtı düzenle' : 'Yanıtla'}</button>` : '<p class="kucuk">Üye olmayan kişiye e-postayla yanıt ver, sonra "Yanıtlandı" olarak işaretle.</p><button class="btn cizgi" data-dyanit="' + e(d.id) + '">Yanıtlandı olarak işaretle</button>'}</div>`;
+    govde = hepsi.length ? hepsi.map(kartD).join('') : '<div class="bos"><b>Destek mesajı yok</b></div>';
+    V.innerHTML = ust('Yönetim') + ust2 + `<div class="icerik">${govde}</div>`;
+    V.querySelectorAll('[data-dyanit]').forEach(b => b.onclick = () => {
+      const d = hepsi.find(x => x.id === b.dataset.dyanit);
+      const s = ac(`<h2>${e(d.konu)}</h2><p class="aciklama">${e(d.mesaj)}</p><form id="yf" novalidate>
+        <label>Yanıt <small>${d.kullanici ? '(kullanıcıya bildirim olarak gider)' : '(kayıt için kısa not)'}</small><textarea id="yt" maxlength="3000">${e(d.yanit || (d.kullanici ? '' : 'E-postayla yanıtlandı.'))}</textarea></label>
+        <p class="hata" id="yh" role="alert"></p><button class="btn ana" id="yg">Kaydet</button></form>`);
+      s.querySelector('#yf').onsubmit = ev => { ev.preventDefault(); const v = s.querySelector('#yt').value.trim(); if (v.length < 2) { s.querySelector('#yh').textContent = 'Yanıtı yaz.'; return; }
+        dene(async () => { await Api.yonetimDestekYanit(d.id, v); kapat(); toast('Kaydedildi'); HESAP = await Api.hesapDurumu(); rozetler(); ciz(); }, s.querySelector('#yg')); };
+    });
+  } else {
+    const kartS = k => `<div class="kutu sikayet-kart">
+      <div class="satir-ara"><b>${e(k.neden)}</b><small>${saat(k.created_at)}</small></div>
+      <small>Bildiren: ${kisiBtn(k.sikayet_eden, k.sikayet_eden_ad)}</small>
+      ${k.aciklama ? `<p class="aciklama">${e(k.aciklama)}</p>` : ''}
+      ${k.ilan ? `<button class="kisi satir" data-ilan="${e(k.ilan)}" style="padding:0">${k.ilan_foto ? `<img class="mini" src="${e(k.ilan_foto)}" alt="">` : ''}<div><b>${e(k.ilan_baslik || 'İlan')}</b><small>${k.ilan_kaldirildi ? 'Kaldırıldı' : k.ilan_aktif ? 'Yayında' : 'Yayında değil'}</small></div></button>` : k.ilan_baslik ? `<small>İlan: ${e(k.ilan_baslik)} (silinmiş)</small>` : ''}
+      ${k.kullanici ? `<small>Şikâyet edilen: ${kisiBtn(k.kullanici, k.kullanici_ad, k.kullanici_askida)}</small>` : ''}
+      ${k.durum === 'acik' ? `<button class="btn ana" data-karar="${e(k.id)}">Karar ver</button>` : `<div class="yanit"><b>${k.durum === 'cozuldu' ? 'Geçerli bulundu' : 'Geçersiz sayıldı'}${k.karar_veren_ad ? ' – ' + e(k.karar_veren_ad) : ''} · ${saat(k.karar_at)}</b>${k.karar ? `<p>${e(k.karar)}</p>` : ''}</div>
+        <div class="row">${k.kullanici && k.kullanici_askida ? `<button class="btn cizgi" data-askikaldir="${e(k.kullanici)}">Askıyı kaldır</button>` : ''}${k.ilan && k.ilan_kaldirildi ? `<button class="btn cizgi" data-ilangeri="${e(k.ilan)}">İlanı geri al</button>` : ''}</div>`}</div>`;
+    govde = veri.length ? veri.map(kartS).join('') : `<div class="bos"><b>${sk === 'acik' ? 'Açık şikâyet yok' : 'Kapanan şikâyet yok'}</b>${sk === 'acik' ? 'Yeni şikâyet gelince bildirim alırsın.' : ''}</div>`;
+    V.innerHTML = ust('Yönetim') + ust2 + `<div class="icerik">${govde}</div>`;
+    V.querySelectorAll('[data-karar]').forEach(b => b.onclick = () => kararSayfa(veri.find(x => x.id === b.dataset.karar)));
+    V.querySelectorAll('[data-askikaldir]').forEach(b => b.onclick = () => onayla('Askı kaldırılsın mı?', 'Kullanıcı yeniden ilan verebilir, mesaj ve talep gönderebilir. İlanları kendisi yeniden yayına almalı.', 'Askıyı kaldır', async () => { await Api.yonetimAskidanAl(b.dataset.askikaldir); toast('Askı kaldırıldı'); ciz(); }));
+    V.querySelectorAll('[data-ilangeri]').forEach(b => b.onclick = () => onayla('İlan geri alınsın mı?', 'İlan "kaldırıldı" durumundan çıkar. Sahibi isterse yeniden yayına alabilir.', 'Geri al', async () => { await Api.yonetimIlanGeriAl(b.dataset.ilangeri); toast('İlan geri alındı'); ciz(); }));
+  }
+  V.querySelectorAll('[data-ysekme]').forEach(b => b.onclick = () => { yigin[yigin.length - 1].p = {sekme: b.dataset.ysekme}; ciz(); });
+};
+function kararSayfa(k) {
+  if (!k) return;
+  const s = ac(`<h2>Karar: ${e(k.neden)}</h2>${k.aciklama ? `<p class="aciklama">${e(k.aciklama)}</p>` : ''}<form id="kf" novalidate>
+    <fieldset><label class="onay"><input type="radio" name="g" value="1" checked>Geçerli – kurallara aykırı</label><label class="onay"><input type="radio" name="g" value="0">Geçersiz – işlem gerekmiyor</label></fieldset>
+    <div id="kIslem">
+      ${k.ilan && !k.ilan_kaldirildi ? `<label class="onay"><input type="checkbox" id="kIlan">İlanı kaldır (“${e(k.ilan_baslik || 'İlan')}”)</label>` : ''}
+      ${k.kullanici && !k.kullanici_askida ? `<label class="onay"><input type="checkbox" id="kAski">${e(k.kullanici_ad || 'Kullanıcıyı')} askıya al (tüm ilanları yayından kalkar, bekleyen talepleri iptal olur)</label>` : ''}
+    </div>
+    <label>Karar notu <small>(kaldırma/askıya almada kullanıcıya neden olarak gösterilir)</small><textarea id="kn" maxlength="500"></textarea></label>
+    <p class="hata" id="kh" role="alert"></p><button class="btn ana" id="kg">Kararı kaydet</button></form>`);
+  const g = () => s.querySelector('input[name=g]:checked').value === '1';
+  s.querySelectorAll('input[name=g]').forEach(r => r.onchange = () => { s.querySelector('#kIslem').hidden = !g(); });
+  s.querySelector('#kf').onsubmit = ev => {
+    ev.preventDefault();
+    const gecerli = g(), ilanKaldir = gecerli && !!s.querySelector('#kIlan')?.checked, askiyaAl = gecerli && !!s.querySelector('#kAski')?.checked;
+    const karar = s.querySelector('#kn').value.trim();
+    if ((ilanKaldir || askiyaAl) && karar.length < 5) { s.querySelector('#kh').textContent = 'Kullanıcıya gösterilecek nedeni yaz (en az 5 karakter).'; return; }
+    dene(async () => { await Api.yonetimKarar({id: k.id, gecerli, karar, ilanKaldir, askiyaAl}); kapat(); toast('Karar kaydedildi'); HESAP = await Api.hesapDurumu(); rozetler(); ciz(); }, s.querySelector('#kg'));
+  };
+}
+
+// ---------- DESTEK
+G.destek = async () => {
+  const ok = canli();
+  const liste = ME ? await Api.desteklerim() : [];
+  if (!ok()) return;
+  V.innerHTML = ust('Bize yaz') + `<div class="icerik">
+    <form id="df" novalidate>
+      <label>Konu<input id="dk" maxlength="120" placeholder="Örn. Ürün iade edilmedi"></label>
+      <label>Mesajın<textarea id="dm" maxlength="3000" placeholder="Ne oldu? İlgili ilan ya da kiralama varsa adını yaz."></textarea></label>
+      ${ME ? '' : '<label>E-posta adresin<input id="de" type="email" inputmode="email" autocomplete="email" maxlength="200"></label>'}
+      <p class="hata" id="dh" role="alert"></p>
+      <button class="btn ana tam" id="dg">Gönder</button>
+      <p class="kucuk">Yanıtımızı ${ME ? 'burada görürsün ve bildirim olarak alırsın' : 'e-posta ile göndeririz'}. Acil bir güvenlik durumunda önce 112'yi ara.</p>
+    </form>
+    ${ME ? `<h2 style="margin-top:8px">Destek taleplerim</h2>${liste.length ? liste.map(d => `<div class="kutu destek-kart">
+      <div class="satir-ara"><b>${e(d.konu)}</b><span class="etiket ${d.durum === 'acik' ? '' : 'yesil'}">${d.durum === 'acik' ? 'Bekliyor' : 'Yanıtlandı'}</span></div>
+      <small>${saat(d.created_at)}</small><p class="aciklama">${e(d.mesaj)}</p>
+      ${d.yanit ? `<div class="yanit"><b>Kirala Gitsin destek</b><p>${e(d.yanit)}</p></div>` : ''}</div>`).join('') : '<p class="soluk">Henüz destek talebin yok.</p>'}` : ''}
+  </div>`;
+  $('#df').onsubmit = ev => {
+    ev.preventDefault();
+    const konu = $('#dk').value.trim(), mesaj = $('#dm').value.trim(), eposta = $('#de')?.value.trim() || '';
+    const h = $('#dh');
+    if (konu.length < 2) { h.textContent = 'Konu yaz.'; return; }
+    if (mesaj.length < 10) { h.textContent = 'Mesajını biraz daha ayrıntılı yaz.'; return; }
+    if (!ME && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(eposta)) { h.textContent = 'Geçerli bir e-posta adresi yaz.'; return; }
+    dene(async () => { await Api.destekGonder({konu, mesaj, eposta}); toast('Mesajın bize ulaştı. Teşekkürler!'); ciz(); }, $('#dg'));
+  };
+};
+G.sifre = async () => {
+  if (!ME) return girisGerek('Şifremi değiştir');
+  V.innerHTML = ust('Şifremi değiştir') + `<div class="icerik"><form id="sf2" novalidate>
+    <label>Yeni şifre<input id="s1" type="password" autocomplete="new-password" minlength="8" maxlength="72"></label>
+    <label>Yeni şifre (tekrar)<input id="s2" type="password" autocomplete="new-password" minlength="8" maxlength="72"></label>
+    <p class="kucuk">En az 8 karakter; harf ve rakam içersin.</p>
+    <p class="hata" id="sh" role="alert"></p><button class="btn ana tam" id="sg2">Şifreyi değiştir</button></form></div>`;
+  $('#sf2').onsubmit = ev => {
+    ev.preventDefault();
+    const a = $('#s1').value, b = $('#s2').value, h = $('#sh');
+    if (a.length < 8 || !/[a-zA-ZçğıöşüÇĞİÖŞÜ]/.test(a) || !/\d/.test(a)) { h.textContent = 'Şifre en az 8 karakter olmalı, harf ve rakam içermeli.'; return; }
+    if (a !== b) { h.textContent = 'Şifreler aynı değil.'; return; }
+    dene(async () => { await Api.sifreDegistir(a); toast('Şifren değiştirildi'); geri(); }, $('#sg2'));
+  };
+};
+
 G.kullanici = async ({id}) => {
   const ok = canli();
   const [[p], yorum, {liste: ilanlar}] = await Promise.all([Api.profiller([id]), Api.degerlendirmeler(id), Api.ilanlar({sahip: id})]);
@@ -768,13 +975,18 @@ G.kullanici = async ({id}) => {
   if (!p) { V.innerHTML = ust('Kullanıcı') + '<div class="bos"><b>Kullanıcı bulunamadı</b>Hesap silinmiş olabilir.</div>'; return; }
   const gorunen = ilanlar.filter(i => i.aktif || id === ME);
   const kiracidan = yorum.filter(y => y.rol === 'kiraci'), sahiptan = yorum.filter(y => y.rol === 'sahip');
+  const ilanIdler = [...new Set(yorum.map(y => y.ilan).filter(Boolean))];
+  const [yAd, {liste: yIlan}] = await Promise.all([yorumAdlari(yorum), ilanIdler.length ? Api.ilanlar({idler: ilanIdler}) : {liste: []}, puanYukle(gorunen)]);
+  if (!ok()) return;
+  const ctx = {adlar: yAd, ilanAd: new Map([...yIlan, ...ilanlar].map(i => [i.id, i.baslik]))};
+  const grup = (b, d, k) => d.length ? `<div><h2 style="margin-bottom:8px">${b} (${d.length}) ${yildiz(ortalama(d), d.length)}</h2><div id="${k}">${d.slice(0, 5).map(y => yorumKart(y, ctx)).join('')}</div>${d.length > 5 ? `<button class="link" data-tumu="${k}">Tümünü gör</button>` : ''}</div>` : '';
   V.innerHTML = ust(e(p.ad || 'Kullanıcı'), id !== ME && ME ? `<button class="ib" id="kMenu" aria-label="Diğer">${ic(I.menu)}</button>` : '') + `
     <div class="profil"><span class="avatar">${basHarf(p.ad)}</span><div><h2>${e(p.ad || 'Kullanıcı')}</h2><small>${e([p.sehir, uyeSince(p.created_at)].filter(Boolean).join(' · '))}</small>${yildiz(ortalama(yorum), yorum.length)}</div></div>
-    ${yorum.length ? `<div class="icerik" style="padding-bottom:0">
-      ${kiracidan.length ? `<div><h2 style="margin-bottom:8px">Kiracılarından (${kiracidan.length})</h2>${kiracidan.slice(0, 10).map(yorumKart).join('')}</div>` : ''}
-      ${sahiptan.length ? `<div><h2 style="margin-bottom:8px">İlan sahiplerinden (${sahiptan.length})</h2>${sahiptan.slice(0, 10).map(yorumKart).join('')}</div>` : ''}</div>` : ''}
+    <div class="icerik" style="padding-bottom:0">
+      ${yorum.length ? grup('İlan sahibi olarak', kiracidan, 'yK') + grup('Kiracı olarak', sahiptan, 'yS') : `<p class="soluk">Henüz değerlendirme yok. Değerlendirmeler kiralama tamamlandıktan sonra iki tarafça yazılır ve herkese açıktır.</p>`}</div>
     <h2 style="padding:16px 16px 0">İlanları (${gorunen.length})</h2>
     ${gorunen.length ? `<div class="grid">${gorunen.map(kart).join('')}</div>` : '<div class="bos" style="padding:24px">Yayında ilanı yok.</div>'}`;
+  V.querySelectorAll('[data-tumu]').forEach(b => b.onclick = () => { const k = b.dataset.tumu; $('#' + k).innerHTML = (k === 'yK' ? kiracidan : sahiptan).map(y => yorumKart(y, ctx)).join(''); b.remove(); });
   $('#kMenu')?.addEventListener('click', () => {
     const s = ac(`<h2>${e(p.ad || 'Kullanıcı')}</h2><ul class="menu" style="padding:0"><li><button id="mS">Kullanıcıyı şikâyet et</button></li><li><button id="mE" class="kirmizi">Kullanıcıyı engelle</button></li></ul>`);
     s.querySelector('#mS').onclick = () => sikayetSayfa({kullanici: id});
@@ -785,6 +997,7 @@ G.ilanlarim = async () => {
   if (!ME) return girisGerek('İlanlarım');
   const ok = canli();
   const {liste: r} = await Api.ilanlar({sahip: ME});
+  await puanYukle(r);
   if (!ok()) return;
   V.innerHTML = ust('İlanlarım', `<button class="btn ana" id="yeni" style="min-height:40px">Yeni ilan</button>`) + (r.length ? `<div class="grid">${r.map(kart).join('')}</div>` : '<div class="bos"><b>Henüz ilanın yok</b>Kullanmadığın bir eşyayı kiraya ver.</div>');
   $('#yeni').onclick = () => sekme('ilanver');
@@ -795,6 +1008,8 @@ G.favoriler = async () => {
   const {liste} = await Api.ilanlar({idler: [...FAV]});
   if (!ok()) return;
   const r = liste.filter(i => !ENGEL.has(i.sahip) && i.aktif);
+  await puanYukle(r);
+  if (!ok()) return;
   V.innerHTML = ust('Favorilerim') + (r.length ? `<div class="grid">${r.map(kart).join('')}</div>` : '<div class="bos"><b>Favorin yok</b>Beğendiğin ilanlardaki kalbe dokun.</div>');
 };
 G.engeller = async () => {
@@ -891,31 +1106,7 @@ G.giris = async ({mod = 'giris'} = {}) => {
 
 // ---------- METİNLER (şartlar, gizlilik, destek)
 function metinSayfa(tur) {
-  const destek = C.DESTEK_EPOSTA || 'destek e-posta adresi henüz eklenmedi';
-  const T = {
-    sartlar: `<h2>Kullanım Şartları</h2><div class="metin">
-      <p>Kirala Gitsin, kişilerin kendi eşyalarını ve kıyafetlerini başkalarına kiralamasını sağlayan bir buluşma platformudur. Kiralama sözleşmesi kiracı ile ilan sahibi arasında kurulur; Kiraz bu sözleşmenin tarafı değildir.</p>
-      <h3>Hesap</h3><ul><li>18 yaşından büyük olmalısın.</li><li>Verdiğin bilgiler (ad soyad, T.C. kimlik numarası, adres, telefon) doğru ve sana ait olmalı; hesabının güvenliğinden sen sorumlusun.</li></ul>
-      <h3>İlanlar</h3><ul><li>Yalnızca sana ait ve kiralamaya uygun ürünleri ilan edebilirsin.</li><li>Silah, uyuşturucu, çalıntı mal, sahte ürün, canlı hayvan, tehlikeli maddeler, reçeteli ilaç, iç çamaşırı ve yasalara aykırı her şey yasaktır.</li><li>Fotoğraflar, açıklama ve ürün değeri ürünün gerçek durumunu yansıtmalıdır.</li></ul>
-      <h3>Kiralama sözleşmesi</h3><p>Kiracı talep gönderirken, ilan sahibi talebi onaylarken uygulamadaki kiralama sözleşmesini elektronik olarak kabul eder. Onaydan sonra sözleşme iki tarafın bilgileriyle oluşturulur ve değiştirilemez. Teslim ve iade, uygulamadaki “Ürünü teslim aldım” ve “Ürünü geri aldım” kayıtlarıyla belgelenir.</p>
-      <h3>Uygunsuz içerik ve kötüye kullanım</h3><p>Hakaret, taciz, nefret söylemi, müstehcen içerik, dolandırıcılık ve spam'e <b>hiçbir şekilde tolerans gösterilmez</b>. Her ilanı ve kullanıcıyı şikâyet edebilir, kullanıcıları engelleyebilirsin. Şikâyetler 24 saat içinde incelenir; kurallara aykırı içerik kaldırılır ve ilgili hesap kapatılır.</p>
-      <h3>Ödeme, teslim ve hasar</h3><p>Ödeme, depozito, teslim ve iade koşulları kiralama sözleşmesine göre taraflar arasında yerine getirilir. Kirala Gitsin ödemeye aracılık etmez; ürünlerin durumu, hasar veya kayıplardan sorumlu değildir.</p>
-      <h3>Hesabın kapatılması</h3><p>Hesabını istediğin zaman Profil → Hesabımı sil bölümünden silebilirsin. Devam eden bir kiralaman varsa önce ürünün iadesi tamamlanmalıdır. Kurallara uymayan hesaplar uyarı yapılmadan kapatılabilir.</p></div>`,
-    gizlilik: `<h2>Gizlilik Politikası ve KVKK Aydınlatma Metni</h2><div class="metin">
-      <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında kişisel verilerinin nasıl işlendiğini açıklar.</p>
-      <h3>İşlediğimiz veriler</h3><ul><li>Hesap: ad soyad, e-posta, telefon, il.</li><li>Sözleşme bilgileri: T.C. kimlik numarası ve adres.</li><li>İlanlar: fotoğraflar, ürün bilgileri, fiyatlar, adres.</li><li>Mesajlar, kiralama talepleri ve sözleşmeleri, teslim/iade kayıtları, değerlendirmeler, favoriler, şikâyetler ve engellemeler.</li></ul>
-      <h3>Amaç ve hukuki sebep</h3><p>Veriler; hesabın oluşturulması, kiralama sözleşmesinin kurulması ve ifası (KVKK m. 5/2-c), hukuki yükümlülükler (m. 5/2-ç), bir hakkın tesisi, kullanılması veya korunması (m. 5/2-e) ve platform güvenliği için meşru menfaat (m. 5/2-f) sebeplerine dayanılarak işlenir.</p>
-      <h3>Kimler görür?</h3><ul><li>İlanın; il, ilçe, mahalle ve (izin verirsen) telefonun herkese açıktır.</li><li>Açık adresini ve telefonunu yalnızca talebini onayladığın kiracı görür.</li><li>T.C. kimlik numaran ve adresin herkese açık değildir; yalnızca onaylanan kiralamanın sözleşmesinde karşı tarafa gösterilir.</li><li>Mesajlarını yalnızca konuştuğun kişi görür. Değerlendirmeler herkese açıktır.</li></ul>
-      <h3>Aktarım</h3><p>Veriler, Supabase altyapısında şifreli bağlantıyla saklanır. Satılmaz, reklam için paylaşılmaz; uygulamada reklam ve takip aracı yoktur. Yalnızca yasal bir talep olması halinde yetkili makamlarla paylaşılabilir.</p>
-      <h3>Saklama ve silme</h3><p>Hesabını sildiğinde verilerin silinir. Tamamlanmış kiralama sözleşmeleri, karşı tarafın hukuki haklarını koruyabilmesi için karşı tarafın hesabında saklanmaya devam eder.</p>
-      <h3>Hakların</h3><p>KVKK m. 11 uyarınca verilerine erişme, düzeltilmesini veya silinmesini isteme ve itiraz etme hakkın vardır. Başvuru için: ${e(destek)}</p></div>`,
-    destek: `<h2>Yardım ve güvenli kiralama</h2><div class="metin">
-      <h3>Nasıl kiralarım?</h3><ol><li>İlanı aç, “Kiralama talebi gönder”e dokun, tarihleri seç ve sözleşmeyi kabul et.</li><li>İlan sahibi onaylayınca sözleşme oluşur, açık adres görünür.</li><li>Ürünü teslim alırken birlikte kontrol edin, sonra “Ürünü teslim aldım”a bas.</li><li>Süre bitince ürünü iade et; ilan sahibi “Ürünü geri aldım”a basınca kiralama tamamlanır ve birbirinizi değerlendirebilirsiniz.</li></ol>
-      <h3>Güvenli kiralama ipuçları</h3><ul><li>Ödemeyi ürünü görmeden yapma.</li><li>Teslimde ürünü birlikte kontrol edin ve fotoğraflayın.</li><li>Depozito ve teslim koşullarını uygulama mesajıyla yazılı olarak netleştirin.</li><li>Değerlendirmesi olmayan kullanıcılarla kiralarken depozitoyu ürün değerine yakın tutmayı düşün.</li><li>Kiracıdan teslimde kimliğini göstermesini isteyebilirsin; sözleşmedeki adla aynı olmalı.</li></ul>
-      <h3>Ürün iade edilmezse?</h3><p>Kiralamalar sekmesinde gecikmiş kiralamanın “Ne yapmalıyım?” bağlantısı adım adım yol gösterir: yazılı iade çağrısı, depozitodan mahsup, güveni kötüye kullanma (TCK 155) şikâyeti ve icra yolu.</p>
-      <h3>Bize ulaş</h3><p>${C.DESTEK_EPOSTA ? `<a href="mailto:${e(C.DESTEK_EPOSTA)}">${e(C.DESTEK_EPOSTA)}</a>` : e(destek)}</p></div>`,
-  };
-  const s = ac(T[tur] + '<button class="btn ana" id="tamam">Kapat</button>');
+  const s = ac(metinHtml(tur, {eposta: C.DESTEK_EPOSTA, web: C.WEB_ADRESI, e}) + '<button class="btn ana" id="tamam">Kapat</button>');
   s.querySelector('#tamam').onclick = kapat;
 }
 
@@ -1004,6 +1195,9 @@ function hedefeGit(h) {
   if (!h || !ME) return;
   if (h.git === 'sohbet' && h.ilan && h.karsi) yigin = [{v: 'mesajlar', p: {}}, {v: 'sohbet', p: {ilan: h.ilan, karsi: h.karsi}}];
   else if (h.git === 'talepler') yigin = [{v: 'talepler', p: {sekme: h.sekme === 'giden' ? 'giden' : 'gelen'}}];
+  else if (h.git === 'yonetim') yigin = [{v: 'profil', p: {}}, {v: 'yonetim', p: {sekme: h.sekme === 'destek' ? 'destek' : 'acik'}}];
+  else if (h.git === 'destek') yigin = [{v: 'profil', p: {}}, {v: 'destek', p: {}}];
+  else if (h.git === 'profil') yigin = h.yorumlar ? [{v: 'profil', p: {}}, {v: 'kullanici', p: {id: ME}}] : [{v: 'profil', p: {}}];
   else return;
   if (tam.open) tam.close(); if (belge.open) belge.close(); kapat();
   ciz(); rozetler();

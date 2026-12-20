@@ -14,6 +14,44 @@ create table if not exists public.profiles (
 );
 alter table public.profiles add column if not exists tc_kimlik text not null default '';
 alter table public.profiles add column if not exists adres text not null default '' check (char_length(adres) <= 300);
+-- Yönetici kararıyla askıya alınan hesap: ilan veremez, mesaj ve talep gönderemez
+alter table public.profiles add column if not exists askida boolean not null default false;
+alter table public.profiles add column if not exists askida_neden text not null default '';
+
+-- ---------- YÖNETİCİLER (şikâyetleri inceleyenler). Yalnızca SQL Editor'den eklenir:
+--   insert into public.yoneticiler (kullanici) values ('<kullanıcı id>');
+create table if not exists public.yoneticiler (
+  kullanici uuid primary key references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.yoneticiler enable row level security;
+create or replace function public.yonetici_mi() returns boolean
+language sql security definer set search_path = public stable as $$
+  select auth.uid() is not null and exists (select 1 from yoneticiler where kullanici = auth.uid());
+$$;
+create or replace function public.askida_mi() returns boolean
+language sql security definer set search_path = public stable as $$
+  select coalesce((select askida from profiles where id = auth.uid()), false);
+$$;
+-- Kullanıcı kendi askı durumunu değiştiremez
+create or replace function public.profil_koru() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.yonetici_mi() then new.askida := old.askida; new.askida_neden := old.askida_neden; end if;
+  return new;
+end $$;
+drop trigger if exists profil_koru on public.profiles;
+create trigger profil_koru before update on public.profiles
+  for each row execute function public.profil_koru();
+-- Askıdaki hesap yeni içerik oluşturamaz
+create or replace function public.askida_engelle() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.askida_mi() then
+    raise exception 'Hesabın kurallara aykırılık nedeniyle askıya alındı. Destek için bize yaz.';
+  end if;
+  return new;
+end $$;
 
 -- Yeni kullanıcı kaydolunca profilini otomatik oluştur
 create or replace function public.yeni_kullanici() returns trigger
@@ -62,6 +100,33 @@ alter table public.ilanlar add column if not exists gunluk_esdeger numeric(12,2)
   generated always as (coalesce(gunluk, round(haftalik / 7, 2), round(aylik / 30, 2))) stored;
 create index if not exists ilanlar_fiyat on public.ilanlar (aktif, gunluk_esdeger);
 create index if not exists ilanlar_beden on public.ilanlar ((ozellikler->>'beden')) where kategori = 'giyim';
+-- Yönetici kararıyla yayından kaldırılan ilan (sahibi yeniden yayına alamaz)
+alter table public.ilanlar add column if not exists kaldirildi boolean not null default false;
+alter table public.ilanlar add column if not exists kaldirma_nedeni text not null default '';
+
+create or replace function public.ilan_koru() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.yonetici_mi() then
+    if tg_op = 'INSERT' then
+      if public.askida_mi() then raise exception 'Hesabın kurallara aykırılık nedeniyle askıya alındı. Destek için bize yaz.'; end if;
+      new.kaldirildi := false; new.kaldirma_nedeni := '';
+    else
+      new.kaldirildi := old.kaldirildi; new.kaldirma_nedeni := old.kaldirma_nedeni;
+      if new.aktif and not old.aktif and public.askida_mi() then
+        raise exception 'Hesabın askıya alındığı için ilanı yayına alamazsın.';
+      end if;
+      if new.aktif and new.kaldirildi then
+        raise exception 'Bu ilan kurallara aykırı bulunduğu için kaldırıldı ve yeniden yayına alınamaz.';
+      end if;
+    end if;
+  end if;
+  if new.kaldirildi then new.aktif := false; end if;
+  return new;
+end $$;
+drop trigger if exists ilan_koru on public.ilanlar;
+create trigger ilan_koru before insert or update on public.ilanlar
+  for each row execute function public.ilan_koru();
 
 -- Devam eden kiralaması olan ilan silinemez (sözleşme kaydı korunur)
 create or replace function public.ilan_sil_denetle() returns trigger
@@ -258,6 +323,7 @@ begin
   if tg_op = 'INSERT' then
     select * into i from ilanlar where id = new.ilan;
     if i.id is null or not i.aktif then raise exception 'Bu ilan artık yayında değil'; end if;
+    if public.askida_mi() then raise exception 'Hesabın kurallara aykırılık nedeniyle askıya alındı. Destek için bize yaz.'; end if;
     new.kiraci := auth.uid();
     new.sahip := i.sahip;
     if new.kiraci = new.sahip then raise exception 'Kendi ilanını kiralayamazsın'; end if;
@@ -330,6 +396,7 @@ begin
   elsif auth.uid() = old.kiraci and old.durum in ('beklemede','onaylandi') and new.durum = 'iptal' then null;
   elsif auth.uid() = old.kiraci and old.durum = 'onaylandi' and new.durum = 'teslim_edildi' then new.teslim_at := now();
   elsif auth.uid() = old.sahip and old.durum = 'teslim_edildi' and new.durum = 'tamamlandi' then new.iade_at := now();
+  elsif public.yonetici_mi() and old.durum = 'beklemede' and new.durum in ('reddedildi','iptal') then null;
   else raise exception 'Bu durum değişikliğine izin yok';
   end if;
   return new;
@@ -406,6 +473,14 @@ create table if not exists public.degerlendirmeler (
   primary key (talep, yazan)
 );
 create index if not exists degerlendirmeler_hedef on public.degerlendirmeler (hedef, created_at desc);
+-- Açık değerlendirme: ürüne ayrı puan (yalnızca kiracı verir) ve değerlendirilenin herkese açık yanıtı
+alter table public.degerlendirmeler add column if not exists urun_puan int check (urun_puan between 1 and 5);
+alter table public.degerlendirmeler add column if not exists yanit text not null default '' check (char_length(yanit) <= 500);
+alter table public.degerlendirmeler add column if not exists yanit_at timestamptz;
+create index if not exists degerlendirmeler_ilan on public.degerlendirmeler (ilan, created_at desc);
+do $$ begin
+  alter table public.degerlendirmeler add constraint degerlendirmeler_urun_puan_rol check (rol = 'kiraci' or urun_puan is null);
+exception when duplicate_object then null; end $$;
 
 -- ---------- GÜVENLİK KURALLARI (RLS)
 alter table public.profiles   enable row level security;
@@ -438,7 +513,7 @@ drop policy if exists "profil guncelle" on public.profiles;
 create policy "profil guncelle" on public.profiles for update using (auth.uid() = id) with check (auth.uid() = id);
 
 drop policy if exists "ilan oku" on public.ilanlar;
-create policy "ilan oku" on public.ilanlar for select using (aktif or sahip = auth.uid());
+create policy "ilan oku" on public.ilanlar for select using (aktif or sahip = auth.uid() or public.yonetici_mi());
 drop policy if exists "ilan ekle" on public.ilanlar;
 create policy "ilan ekle" on public.ilanlar for insert with check (sahip = auth.uid());
 drop policy if exists "ilan guncelle" on public.ilanlar;
@@ -467,8 +542,12 @@ create policy "mesaj oku" on public.mesajlar for select using (auth.uid() in (go
 drop policy if exists "mesaj ekle" on public.mesajlar;
 create or replace function public.engelli_mi(p_engelleyen uuid, p_engellenen uuid) returns boolean
 language sql security definer set search_path = public stable as $$
-  select exists (select 1 from engeller where engelleyen = p_engelleyen and engellenen = p_engellenen);
+  -- Yalnızca taraflardan biri sorabilir; başkalarının engel listesi sorgulanamaz
+  select auth.uid() in (p_engelleyen, p_engellenen)
+     and exists (select 1 from engeller where engelleyen = p_engelleyen and engellenen = p_engellenen);
 $$;
+revoke execute on function public.engelli_mi(uuid, uuid) from public, anon;
+grant execute on function public.engelli_mi(uuid, uuid) to authenticated;
 create policy "mesaj ekle" on public.mesajlar for insert with check (
   gonderen = auth.uid() and not public.engelli_mi(alici, auth.uid()));
 
@@ -488,6 +567,60 @@ create policy "degerlendirme ekle" on public.degerlendirmeler for insert with ch
       and ((rol = 'kiraci' and t.kiraci = auth.uid() and t.sahip = hedef)
         or (rol = 'sahip' and t.sahip = auth.uid() and t.kiraci = hedef))));
 
+-- Değerlendirme eklenirken tarih ve yanıt istemciden alınmaz
+create or replace function public.degerlendirme_denetle() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.created_at := now(); new.yanit := ''; new.yanit_at := null;
+  new.yorum := btrim(coalesce(new.yorum, ''));
+  if new.rol = 'sahip' then new.urun_puan := null; end if;
+  return new;
+end $$;
+drop trigger if exists degerlendirme_denetle on public.degerlendirmeler;
+create trigger degerlendirme_denetle before insert on public.degerlendirmeler for each row execute function public.degerlendirme_denetle();
+
+create or replace function public.degerlendirme_bildirim() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.bildirim_ekle(new.hedef, 'Hakkında yeni değerlendirme', repeat('★', new.puan) ||
+    case when new.yorum <> '' then ' – ' || left(new.yorum, 100) else '' end, '{"git":"profil","yorumlar":true}'::jsonb);
+  return null;
+end $$;
+drop trigger if exists degerlendirme_bildirim on public.degerlendirmeler;
+create trigger degerlendirme_bildirim after insert on public.degerlendirmeler for each row execute function public.degerlendirme_bildirim();
+
+-- Değerlendirilen kişi yoruma bir kez herkese açık yanıt yazabilir (sonra düzeltebilir)
+create or replace function public.degerlendirme_yanitla(p_talep uuid, p_yazan uuid, p_yanit text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v text := btrim(coalesce(p_yanit, ''));
+begin
+  if auth.uid() is null then raise exception 'Giriş yapmalısın.'; end if;
+  if public.askida_mi() then raise exception 'Hesabın kurallara aykırılık nedeniyle askıya alındı. Destek için bize yaz.'; end if;
+  if char_length(v) < 2 or char_length(v) > 500 then raise exception 'Yanıt 2–500 karakter olmalı'; end if;
+  update degerlendirmeler set yanit = v, yanit_at = now()
+   where talep = p_talep and yazan = p_yazan and hedef = auth.uid();
+  if not found then raise exception 'Yalnızca hakkındaki değerlendirmeye yanıt verebilirsin'; end if;
+end $$;
+
+-- Yönetici kurallara aykırı bir değerlendirmeyi kaldırır
+create or replace function public.yonetim_degerlendirme_sil(p_talep uuid, p_yazan uuid, p_neden text) returns void
+language plpgsql security definer set search_path = public as $$
+declare d degerlendirmeler;
+begin
+  perform public.yonetici_sart();
+  if char_length(btrim(coalesce(p_neden, ''))) < 5 then raise exception 'Kaldırma nedenini yaz'; end if;
+  delete from degerlendirmeler where talep = p_talep and yazan = p_yazan returning * into d;
+  if d is null then raise exception 'Değerlendirme bulunamadı'; end if;
+  perform public.bildirim_ekle(d.yazan, 'Değerlendirmen kaldırıldı', 'Neden: ' || left(btrim(p_neden), 150), '{"git":"profil"}'::jsonb);
+end $$;
+
+-- Ürün puanları (kartlarda ve ilan sayfasında gösterilir)
+drop view if exists public.ilan_puanlari;
+create view public.ilan_puanlari with (security_invoker = true) as
+  select ilan, round(avg(coalesce(urun_puan, puan))::numeric, 1) as ort, count(*)::int as sayi
+  from public.degerlendirmeler where rol = 'kiraci' and ilan is not null group by ilan;
+grant select on public.ilan_puanlari to anon, authenticated;
+
 -- ---------- HESAP SİLME (App Store zorunluluğu)
 drop function if exists public.hesabimi_sil();
 create or replace function public.hesabimi_sil() returns void
@@ -497,6 +630,7 @@ begin
     raise exception 'Devam eden bir kiralaman var. Hesabını silmeden önce ürün iade edilmeli ya da kiralama iptal edilmeli.';
   end if;
   delete from talepler where auth.uid() in (kiraci, sahip) and durum in ('beklemede','reddedildi','iptal');
+  delete from destek where kullanici = auth.uid();
   delete from auth.users where id = auth.uid();
 end $$;
 revoke all on function public.hesabimi_sil() from public, anon;
@@ -510,6 +644,10 @@ on conflict (id) do nothing;
 drop policy if exists "foto yukle" on storage.objects;
 create policy "foto yukle" on storage.objects for insert to authenticated
   with check (bucket_id = 'ilan-fotolari' and (storage.foldername(name))[1] = auth.uid()::text);
+-- Kendi klasörünü listeleyebilmek (fotoğraf silme ve hesap silmede gerekli). Herkese açık okuma, kova herkese açık olduğu için URL ile olur.
+drop policy if exists "foto listele" on storage.objects;
+create policy "foto listele" on storage.objects for select to authenticated
+  using (bucket_id = 'ilan-fotolari' and (storage.foldername(name))[1] = auth.uid()::text);
 drop policy if exists "foto sil" on storage.objects;
 create policy "foto sil" on storage.objects for delete to authenticated
   using (bucket_id = 'ilan-fotolari' and (storage.foldername(name))[1] = auth.uid()::text);
@@ -630,7 +768,7 @@ begin
       when 'reddedildi' then perform bildirim_ekle(new.kiraci, 'Talebin kabul edilmedi',
         baslik || ' için ' || tarih || ' talebin kabul edilmedi. Benzer ilanlara göz at.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
       when 'iptal' then
-        if auth.uid() = new.kiraci then
+        if auth.uid() = new.kiraci or (public.yonetici_mi() and auth.uid() is distinct from new.sahip) then
           perform bildirim_ekle(new.sahip, 'Kiralama iptal edildi', baslik || ' için ' || tarih || ' kiralaması kiracı tarafından iptal edildi.', jsonb_build_object('git', 'talepler', 'sekme', 'gelen'));
         else
           perform bildirim_ekle(new.kiraci, 'Kiralama iptal edildi', baslik || ' için ' || tarih || ' kiralaması ilan sahibi tarafından iptal edildi.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
@@ -648,8 +786,349 @@ drop trigger if exists talep_bildirim on public.talepler;
 create trigger talep_bildirim after insert or update on public.talepler
   for each row execute function public.talep_bildirim();
 
+-- ---------- YÖNETİM (şikâyet inceleme)
+alter table public.sikayetler add column if not exists durum text not null default 'acik';
+alter table public.sikayetler drop constraint if exists sikayetler_durum_check;
+alter table public.sikayetler add constraint sikayetler_durum_check check (durum in ('acik','cozuldu','gecersiz'));
+alter table public.sikayetler add column if not exists karar text not null default '';
+alter table public.sikayetler add column if not exists karar_veren uuid references public.profiles(id) on delete set null;
+alter table public.sikayetler add column if not exists karar_at timestamptz;
+alter table public.sikayetler add column if not exists ilan_baslik text not null default '';  -- ilan silinse de görünsün
+create index if not exists sikayetler_durum on public.sikayetler (durum, created_at desc);
+
+create or replace function public.sikayet_denetle() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare i ilanlar;
+begin
+  new.sikayet_eden := auth.uid();
+  new.durum := 'acik'; new.karar := ''; new.karar_veren := null; new.karar_at := null;
+  new.neden := left(coalesce(new.neden, ''), 60); new.aciklama := left(coalesce(new.aciklama, ''), 1000);
+  if new.ilan is null and new.kullanici is null then raise exception 'Şikâyet edilen ilan ya da kullanıcı yok'; end if;
+  if new.ilan is not null then
+    select * into i from ilanlar where id = new.ilan;
+    if i.id is null then raise exception 'İlan bulunamadı'; end if;
+    new.ilan_baslik := i.baslik;
+    new.kullanici := coalesce(new.kullanici, i.sahip);
+  end if;
+  if new.kullanici = auth.uid() then raise exception 'Kendini şikâyet edemezsin'; end if;
+  if (select count(*) from sikayetler where sikayet_eden = auth.uid() and created_at > now() - interval '1 day') >= 20 then
+    raise exception 'Bugün çok fazla şikâyet gönderdin. Yarın tekrar dene.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists sikayet_denetle on public.sikayetler;
+create trigger sikayet_denetle before insert on public.sikayetler
+  for each row execute function public.sikayet_denetle();
+
+-- Yeni şikâyette yöneticilere bildirim
+create or replace function public.sikayet_bildirim() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare y uuid; hedef text;
+begin
+  hedef := coalesce(nullif(new.ilan_baslik, ''), (select ad from profiles where id = new.kullanici), 'bir kullanıcı');
+  for y in select kullanici from yoneticiler loop
+    perform bildirim_ekle(y, 'Yeni şikâyet: ' || new.neden, '“' || hedef || '” şikâyet edildi. 24 saat içinde incele.', jsonb_build_object('git', 'yonetim'));
+  end loop;
+  return null;
+end $$;
+drop trigger if exists sikayet_bildirim on public.sikayetler;
+create trigger sikayet_bildirim after insert on public.sikayetler
+  for each row execute function public.sikayet_bildirim();
+
+-- Askıdaki hesap mesaj ve değerlendirme gönderemez
+drop trigger if exists mesaj_askida on public.mesajlar;
+create trigger mesaj_askida before insert on public.mesajlar for each row execute function public.askida_engelle();
+drop trigger if exists degerlendirme_askida on public.degerlendirmeler;
+create trigger degerlendirme_askida before insert on public.degerlendirmeler for each row execute function public.askida_engelle();
+
+-- Uygulamanın kendi hesabı hakkında bildiği: yönetici mi, askıda mı, kaç açık şikâyet var
+create or replace function public.hesap_durumu() returns jsonb
+language plpgsql security definer set search_path = public stable as $$
+begin
+  return (select jsonb_build_object(
+    'yonetici', public.yonetici_mi(),
+    'askida', coalesce(p.askida, false), 'askida_neden', coalesce(p.askida_neden, ''),
+    'acik_sikayet', case when public.yonetici_mi() then (select count(*) from sikayetler where durum = 'acik') else 0 end,
+    'acik_destek', case when public.yonetici_mi() then (select count(*) from destek where durum = 'acik') else 0 end)
+  from (select 1) x left join profiles p on p.id = auth.uid());
+end $$;
+
+create or replace function public.yonetici_sart() returns void
+language plpgsql security definer set search_path = public stable as $$
+begin
+  if not public.yonetici_mi() then raise exception 'Bu işlem yalnızca yöneticiler içindir.'; end if;
+end $$;
+
+drop function if exists public.yonetim_sikayetler(boolean);
+create or replace function public.yonetim_sikayetler(p_acik boolean)
+returns table (id uuid, created_at timestamptz, neden text, aciklama text, durum text, karar text, karar_at timestamptz,
+  karar_veren_ad text, sikayet_eden uuid, sikayet_eden_ad text, ilan uuid, ilan_baslik text, ilan_foto text,
+  ilan_aktif boolean, ilan_kaldirildi boolean, kullanici uuid, kullanici_ad text, kullanici_askida boolean,
+  hedef_sikayet integer)
+language plpgsql security definer set search_path = public stable as $$
+begin
+  perform public.yonetici_sart();
+  return query
+  select s.id, s.created_at, s.neden, s.aciklama, s.durum, s.karar, s.karar_at, kv.ad,
+    s.sikayet_eden, se.ad, s.ilan, coalesce(i.baslik, nullif(s.ilan_baslik, '')), i.fotolar[1],
+    coalesce(i.aktif, false), coalesce(i.kaldirildi, false), s.kullanici, k.ad, coalesce(k.askida, false),
+    (select count(*)::int from sikayetler x where (s.ilan is not null and x.ilan = s.ilan) or (s.kullanici is not null and x.kullanici = s.kullanici))
+  from sikayetler s
+  left join ilanlar i on i.id = s.ilan
+  left join profiles k on k.id = s.kullanici
+  left join profiles se on se.id = s.sikayet_eden
+  left join profiles kv on kv.id = s.karar_veren
+  where (s.durum = 'acik') = p_acik
+  order by case when p_acik then s.created_at end asc, s.karar_at desc nulls last, s.created_at desc
+  limit 200;
+end $$;
+
+-- Karar: şikâyeti kapat; istenirse ilanı kaldır ve/veya kullanıcıyı askıya al
+create or replace function public.yonetim_karar(p_sikayet uuid, p_gecerli boolean, p_karar text,
+  p_ilan_kaldir boolean default false, p_askiya_al boolean default false) returns void
+language plpgsql security definer set search_path = public as $$
+declare s sikayetler; i ilanlar; hedef uuid; not_ text := left(trim(coalesce(p_karar, '')), 500);
+begin
+  perform public.yonetici_sart();
+  select * into s from sikayetler where id = p_sikayet;
+  if s.id is null then raise exception 'Şikâyet bulunamadı'; end if;
+  if (p_ilan_kaldir or p_askiya_al) and not p_gecerli then raise exception 'Geçersiz sayılan şikâyette işlem yapılamaz'; end if;
+  if (p_ilan_kaldir or p_askiya_al) and char_length(not_) < 5 then raise exception 'Kaldırma ve askıya almada kullanıcıya gösterilecek nedeni yaz'; end if;
+  if s.ilan is not null then select * into i from ilanlar where id = s.ilan; end if;
+  hedef := coalesce(s.kullanici, i.sahip);
+  if hedef is not null and exists (select 1 from yoneticiler where kullanici = hedef) and p_askiya_al then
+    raise exception 'Yönetici hesabı askıya alınamaz';
+  end if;
+
+  if p_ilan_kaldir then
+    if i.id is null then raise exception 'Bu şikâyette kaldırılacak ilan yok'; end if;
+    update ilanlar set kaldirildi = true, aktif = false, kaldirma_nedeni = not_ where id = i.id;
+    update talepler set durum = 'reddedildi' where ilan = i.id and durum = 'beklemede';
+    perform bildirim_ekle(i.sahip, 'İlanın yayından kaldırıldı', '“' || i.baslik || '”: ' || not_, jsonb_build_object('git', 'profil'));
+  end if;
+  if p_askiya_al then
+    if hedef is null then raise exception 'Askıya alınacak kullanıcı yok'; end if;
+    update profiles set askida = true, askida_neden = not_ where id = hedef;
+    update ilanlar set aktif = false where sahip = hedef and aktif;
+    update talepler set durum = 'reddedildi' where sahip = hedef and durum = 'beklemede';
+    update talepler set durum = 'iptal' where kiraci = hedef and durum = 'beklemede';
+    perform bildirim_ekle(hedef, 'Hesabın askıya alındı', not_, jsonb_build_object('git', 'profil'));
+  end if;
+
+  -- Bu şikâyeti ve (işlem yapıldıysa) aynı hedefe ait diğer açık şikâyetleri kapat
+  update sikayetler set durum = case when p_gecerli then 'cozuldu' else 'gecersiz' end,
+    karar = coalesce(nullif(not_, ''), case when p_gecerli then 'İncelendi' else 'Kural ihlali bulunmadı' end),
+    karar_veren = auth.uid(), karar_at = now()
+  where id = s.id
+     or (durum = 'acik' and p_ilan_kaldir and ilan = s.ilan)
+     or (durum = 'acik' and p_askiya_al and kullanici = hedef);
+end $$;
+
+create or replace function public.yonetim_askidan_al(p_kullanici uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.yonetici_sart();
+  update profiles set askida = false, askida_neden = '' where id = p_kullanici;
+  perform bildirim_ekle(p_kullanici, 'Hesabın yeniden açıldı', 'Hesabındaki kısıtlama kaldırıldı. İlanlarını Profil → İlanlarım bölümünden yeniden yayına alabilirsin.', jsonb_build_object('git', 'profil'));
+end $$;
+
+create or replace function public.yonetim_ilan_geri_al(p_ilan uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare i ilanlar;
+begin
+  perform public.yonetici_sart();
+  update ilanlar set kaldirildi = false, kaldirma_nedeni = '' where id = p_ilan returning * into i;
+  if i.id is not null then
+    perform bildirim_ekle(i.sahip, 'İlanın yeniden yayınlanabilir', '“' || i.baslik || '” incelendi. Profil → İlanlarım bölümünden yayına alabilirsin.', jsonb_build_object('git', 'profil'));
+  end if;
+end $$;
+
+-- ---------- DESTEK (uygulama içi "Bize yaz" ve web destek sayfası)
+create table if not exists public.destek (
+  id uuid primary key default gen_random_uuid(),
+  kullanici uuid references public.profiles(id) on delete set null,
+  eposta text not null default '' check (char_length(eposta) <= 200),
+  konu text not null check (char_length(konu) between 2 and 120),
+  mesaj text not null check (char_length(mesaj) between 5 and 3000),
+  durum text not null default 'acik' check (durum in ('acik','yanitlandi')),
+  yanit text not null default '' check (char_length(yanit) <= 3000),
+  yanitlayan uuid references public.profiles(id) on delete set null,
+  yanit_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists destek_durum on public.destek (durum, created_at desc);
+alter table public.destek enable row level security;
+drop policy if exists "destek oku" on public.destek;
+create policy "destek oku" on public.destek for select to authenticated using (kullanici = auth.uid());
+
+create or replace function public.destek_gonder(p_konu text, p_mesaj text, p_eposta text default '') returns void
+language plpgsql security definer set search_path = public as $$
+declare yeni destek; y uuid; ep text := lower(trim(coalesce(p_eposta, '')));
+begin
+  if char_length(trim(coalesce(p_konu, ''))) < 2 then raise exception 'Konu yaz'; end if;
+  if char_length(trim(coalesce(p_mesaj, ''))) < 5 then raise exception 'Mesajını biraz daha ayrıntılı yaz'; end if;
+  if ep <> '' and ep !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'E-posta adresi geçersiz'; end if;
+  if auth.uid() is null then
+    if ep = '' then raise exception 'Sana dönebilmemiz için e-posta adresini yaz'; end if;
+    if (select count(*) from destek where kullanici is null and created_at > now() - interval '1 hour') >= 30 then
+      raise exception 'Şu anda çok fazla mesaj var. Lütfen biraz sonra tekrar dene.';
+    end if;
+  elsif (select count(*) from destek where kullanici = auth.uid() and created_at > now() - interval '1 day') >= 5 then
+    raise exception 'Bugün en fazla 5 destek mesajı gönderebilirsin.';
+  end if;
+  insert into destek (kullanici, eposta, konu, mesaj) values (auth.uid(), ep, left(trim(p_konu), 120), left(trim(p_mesaj), 3000))
+  returning * into yeni;
+  for y in select kullanici from yoneticiler loop
+    perform bildirim_ekle(y, 'Destek: ' || yeni.konu, left(yeni.mesaj, 140), jsonb_build_object('git', 'yonetim', 'sekme', 'destek'));
+  end loop;
+end $$;
+
+drop function if exists public.yonetim_destek(boolean);
+create or replace function public.yonetim_destek(p_acik boolean)
+returns table (id uuid, created_at timestamptz, konu text, mesaj text, eposta text, durum text, yanit text, yanit_at timestamptz,
+  kullanici uuid, kullanici_ad text, yanitlayan_ad text)
+language plpgsql security definer set search_path = public stable as $$
+begin
+  perform public.yonetici_sart();
+  return query
+  select d.id, d.created_at, d.konu, d.mesaj, d.eposta, d.durum, d.yanit, d.yanit_at, d.kullanici, k.ad, y.ad
+  from destek d left join profiles k on k.id = d.kullanici left join profiles y on y.id = d.yanitlayan
+  where (d.durum = 'acik') = p_acik
+  order by case when p_acik then d.created_at end asc, d.yanit_at desc nulls last
+  limit 200;
+end $$;
+
+create or replace function public.yonetim_destek_yanit(p_id uuid, p_yanit text) returns void
+language plpgsql security definer set search_path = public as $$
+declare d destek;
+begin
+  perform public.yonetici_sart();
+  if char_length(trim(coalesce(p_yanit, ''))) < 2 then raise exception 'Yanıtı yaz'; end if;
+  update destek set yanit = left(trim(coalesce(p_yanit, '')), 3000), durum = 'yanitlandi', yanitlayan = auth.uid(), yanit_at = now()
+  where id = p_id returning * into d;
+  if d.id is null then raise exception 'Destek mesajı bulunamadı'; end if;
+  if d.kullanici is not null and d.yanit <> '' then
+    perform bildirim_ekle(d.kullanici, 'Destek yanıtı: ' || d.konu, left(d.yanit, 200), jsonb_build_object('git', 'destek'));
+  end if;
+end $$;
+
+-- ---------- HATIRLATMALAR (her sabah 09:00 Türkiye saati)
+create or replace function public.hatirlatmalar() returns integer
+language plpgsql security definer set search_path = public as $$
+declare t record; bugun date := (now() at time zone 'Europe/Istanbul')::date; n integer := 0;
+begin
+  for t in select x.*, coalesce(i.baslik, 'İlan') as baslik from talepler x left join ilanlar i on i.id = x.ilan
+           where (x.durum = 'onaylandi' and x.baslangic = bugun + 1)
+              or (x.durum = 'teslim_edildi' and x.bitis in (bugun + 1, bugun - 1))
+              or (x.durum = 'beklemede' and x.baslangic = bugun + 1) loop
+    if t.durum = 'onaylandi' then
+      perform bildirim_ekle(t.kiraci, 'Yarın teslim günü', '“' || t.baslik || '” yarın teslim alınacak. Teslimde ürünü birlikte kontrol edin.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
+      perform bildirim_ekle(t.sahip, 'Yarın teslim günü', '“' || t.baslik || '” yarın kiracıya teslim edilecek.', jsonb_build_object('git', 'talepler', 'sekme', 'gelen'));
+    elsif t.durum = 'teslim_edildi' and t.bitis = bugun + 1 then
+      perform bildirim_ekle(t.kiraci, 'Yarın iade günü', '“' || t.baslik || '” yarın iade edilmeli. Sözleşmedeki süreye uymayı unutma.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
+    elsif t.durum = 'teslim_edildi' then
+      perform bildirim_ekle(t.kiraci, 'İade tarihi geçti', '“' || t.baslik || '” dün iade edilmeliydi. Gecikme bedeli işliyor; ürünü hemen iade et.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
+      perform bildirim_ekle(t.sahip, 'Ürün iade edilmedi mi?', '“' || t.baslik || '” iade tarihi geçti. Ürünü aldıysan “Ürünü geri aldım”a bas; almadıysan ne yapacağını Kiralamalar’da adım adım gösteriyoruz.', jsonb_build_object('git', 'talepler', 'sekme', 'gelen'));
+    else
+      perform bildirim_ekle(t.sahip, 'Talep yanıt bekliyor', '“' || t.baslik || '” için yarın başlayan bir kiralama talebi var. Onayla ya da reddet.', jsonb_build_object('git', 'talepler', 'sekme', 'gelen'));
+    end if;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+do $$ begin
+  create extension if not exists pg_cron;
+  perform cron.schedule('kirala-gitsin-hatirlatma', '0 6 * * *', 'select public.hatirlatmalar()');
+exception when others then raise notice 'pg_cron kullanılamadı, hatırlatmalar zamanlanmadı: %', sqlerrm;
+end $$;
+
+-- ---------- KÖTÜYE KULLANIMA KARŞI SINIRLAR
+create index if not exists mesajlar_gonderen on public.mesajlar (gonderen, created_at desc);
+create index if not exists ilanlar_sahip on public.ilanlar (sahip, created_at desc);
+create index if not exists talepler_kiraci on public.talepler (kiraci, created_at desc);
+create or replace function public.hiz_siniri() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.yonetici_mi() then return new; end if;
+  if tg_table_name = 'mesajlar' then
+    if (select count(*) from mesajlar where gonderen = auth.uid() and created_at > now() - interval '1 minute') >= 20 then
+      raise exception 'Çok hızlı mesaj gönderiyorsun. Biraz bekleyip tekrar dene.'; end if;
+    if (select count(*) from mesajlar where gonderen = auth.uid() and created_at > now() - interval '1 day') >= 500 then
+      raise exception 'Bugünlük mesaj sınırına ulaştın.'; end if;
+  elsif tg_table_name = 'ilanlar' then
+    if (select count(*) from ilanlar where sahip = auth.uid() and created_at > now() - interval '1 day') >= 20 then
+      raise exception 'Bugün en fazla 20 ilan verebilirsin.'; end if;
+  elsif tg_table_name = 'talepler' then
+    if (select count(*) from talepler where kiraci = auth.uid() and created_at > now() - interval '1 day') >= 30 then
+      raise exception 'Bugün en fazla 30 kiralama talebi gönderebilirsin.'; end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists mesaj_hiz on public.mesajlar;
+create trigger mesaj_hiz before insert on public.mesajlar for each row execute function public.hiz_siniri();
+drop trigger if exists ilan_hiz on public.ilanlar;
+create trigger ilan_hiz before insert on public.ilanlar for each row execute function public.hiz_siniri();
+drop trigger if exists talep_hiz on public.talepler;
+create trigger talep_hiz before insert on public.talepler for each row execute function public.hiz_siniri();
+
+-- Mesaj yalnızca ilan sahibine yazılır; ilan sahibi de yalnızca kendisine yazmış ya da talep göndermiş kişiye yazar
+create or replace function public.mesaj_denetle() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare sahip uuid;
+begin
+  new.gonderen := auth.uid();
+  new.metin := trim(new.metin);
+  select i.sahip into sahip from ilanlar i where i.id = new.ilan;
+  if sahip is null then raise exception 'İlan bulunamadı'; end if;
+  if new.alici = sahip then return new; end if;
+  if new.gonderen = sahip and (
+       exists (select 1 from mesajlar m where m.ilan = new.ilan and m.gonderen = new.alici and m.alici = new.gonderen)
+    or exists (select 1 from talepler t where t.ilan = new.ilan and t.kiraci = new.alici)) then
+    return new;
+  end if;
+  raise exception 'Bu kişiye bu ilan hakkında mesaj gönderemezsin';
+end $$;
+drop trigger if exists mesaj_denetle on public.mesajlar;
+create trigger mesaj_denetle before insert on public.mesajlar for each row execute function public.mesaj_denetle();
+
+-- Alan uzunlukları ve fotoğraf adresleri (yalnızca kendi depo klasöründen)
+alter table public.profiles drop constraint if exists profiles_uzunluk;
+alter table public.profiles add constraint profiles_uzunluk check (char_length(ad) <= 80 and char_length(telefon) <= 30 and char_length(sehir) <= 60) not valid;
+alter table public.ilanlar drop constraint if exists ilanlar_uzunluk;
+alter table public.ilanlar add constraint ilanlar_uzunluk check (char_length(marka) <= 80 and char_length(il) <= 60 and char_length(ilce) <= 60
+  and char_length(mahalle) <= 120 and char_length(telefon) <= 30 and char_length(durum) <= 20 and char_length(kategori) <= 40
+  and pg_column_size(ozellikler) <= 2000) not valid;
+create or replace function public.ilan_foto_denetle() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare u text;
+begin
+  foreach u in array coalesce(new.fotolar, '{}') loop
+    if u !~ '^https://' or position('/storage/v1/object/public/ilan-fotolari/' || new.sahip::text || '/' in u) = 0 or char_length(u) > 500 then
+      raise exception 'Fotoğraflar yalnızca uygulamadan yüklenebilir';
+    end if;
+  end loop;
+  return new;
+end $$;
+drop trigger if exists ilan_foto_denetle on public.ilanlar;
+create trigger ilan_foto_denetle before insert or update of fotolar on public.ilanlar for each row execute function public.ilan_foto_denetle();
+
 -- ---------- FONKSİYON İZİNLERİ
-grant execute on all functions in schema public to anon, authenticated;
+-- Giriş yapmış kullanıcılar uygulamanın fonksiyonlarını çağırabilir (içeride ayrıca yetki denetlenir; iç fonksiyonlar aşağıda kapatılır).
+-- Giriş yapmamış ziyaretçiler (anon) yalnızca izin listesindekileri çağırabilir.
+grant execute on all functions in schema public to authenticated;
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as imza, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.prokind = 'f'
+             and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')  -- eklenti fonksiyonlarına dokunma
+  loop
+    execute format('revoke execute on function %s from public, anon', f.imza);
+    if f.proname in ('dolu_tarihler', 'destek_gonder', 'yonetici_mi') then
+      execute format('grant execute on function %s to anon', f.imza);
+    end if;
+  end loop;
+end $$;
 revoke execute on function public.hesabimi_sil() from public, anon;
 -- Bildirim tabloları ve iç fonksiyonlar yalnızca sunucu tarafında kullanılır
 revoke all on public.gizli_ayarlar, public.bildirimler from anon, authenticated;
@@ -660,3 +1139,18 @@ revoke execute on function public.cihaz_kaydet(text, text) from public, anon;
 revoke execute on function public.cihaz_sil(text) from public, anon;
 revoke execute on function public.bildirim_dene() from public, anon;
 grant all on public.cihazlar, public.gizli_ayarlar, public.bildirimler to service_role;
+-- Yönetim: tablo ve fonksiyonlar uygulamadan doğrudan kullanılamaz (fonksiyonlar içeride yetki denetler)
+revoke all on public.yoneticiler from anon, authenticated;
+grant all on public.yoneticiler to service_role;
+revoke execute on function public.yonetim_sikayetler(boolean), public.yonetim_karar(uuid, boolean, text, boolean, boolean),
+  public.yonetim_askidan_al(uuid), public.yonetim_ilan_geri_al(uuid), public.hesap_durumu(), public.yonetici_sart() from public, anon;
+revoke all on public.destek from anon;
+revoke insert, update, delete on public.destek from authenticated;
+grant select on public.destek to authenticated;
+grant all on public.destek to service_role;
+revoke execute on function public.yonetim_destek(boolean), public.yonetim_destek_yanit(uuid, text) from public, anon;
+revoke execute on function public.degerlendirme_denetle(), public.degerlendirme_bildirim() from public, anon, authenticated;
+revoke execute on function public.degerlendirme_yanitla(uuid, uuid, text), public.yonetim_degerlendirme_sil(uuid, uuid, text) from public, anon;
+grant execute on function public.degerlendirme_yanitla(uuid, uuid, text), public.yonetim_degerlendirme_sil(uuid, uuid, text) to authenticated;
+grant execute on function public.destek_gonder(text, text, text) to anon, authenticated;
+revoke execute on function public.hatirlatmalar() from public, anon, authenticated;

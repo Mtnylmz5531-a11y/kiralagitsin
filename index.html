@@ -2,6 +2,8 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kirala Gitsin</title>
 <meta name="claude:search" content="Kirala Gitsin is a peer-to-peer rental marketplace app where people rent out their own items by the day, week or month. Users browse listings by category and city, view photo galleries, prices, deposit and location, send rental requests for dates under an electronic rental contract, confirm handover and return, rate each other, message owners, rent clothing filtered by type and size, and post their own listings with up to ten photos, address and phone. It looks like a clean cherry-red mobile app with bottom tabs, similar to a classifieds or sharing-economy app.">
@@ -22,7 +24,7 @@
     <button data-tab="mesajlar"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Mesajlar</span><i class="dot" id="mesajDot" hidden></i></button>
     <button data-tab="ilanver" class="plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>İlan ver</span></button>
     <button data-tab="talepler"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Kiralamalar</span><i class="dot" id="talepDot" hidden></i></button>
-    <button data-tab="profil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Profil</span></button>
+    <button data-tab="profil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Profil</span><i class="dot" id="profilDot" hidden></i></button>
   </nav>
 </div>
 <dialog id="sheet"><div id="sheetIc"></div></dialog>
@@ -33,6 +35,7 @@
 <script src="vendor/supabase.js"></script>
 <script src="veri.js"></script>
 <script src="sozlesme.js"></script>
+<script src="metinler.js"></script>
 <script src="api.js"></script>
 <script src="app.js"></script>
 </body>

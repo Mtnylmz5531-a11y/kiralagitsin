@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src https://*.supabase.co; base-uri 'none'; form-action 'none'">
+<title>Destek – Kirala Gitsin</title><link rel="icon" href="ikon-192.png"><style>body{font:17px/1.6 system-ui,-apple-system,sans-serif;max-width:720px;margin:0 auto;padding:24px 20px 60px;color:#1b1b1f;background:#fff}
+header{display:flex;align-items:center;gap:10px;margin-bottom:12px}header img{width:40px;height:40px;border-radius:10px}header b{font-size:20px}
+h1,h2{color:#d62246;line-height:1.2}h3{margin:22px 0 4px}li{margin-bottom:6px}a{color:#d62246}nav{margin-top:40px;font-size:15px;display:flex;gap:16px;flex-wrap:wrap}
+label{display:block;margin:12px 0 4px;font-weight:600}input,textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border:1px solid #ccc;border-radius:10px}
+textarea{min-height:140px}button{margin-top:14px;background:#d62246;color:#fff;border:0;border-radius:12px;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.6}.durum{margin-top:12px;font-weight:600}.hata{color:#b91c1c}.tamam{color:#166534}
+@media(prefers-color-scheme:dark){body{background:#121214;color:#f2f0ee}input,textarea{background:#1d1d21;color:#f2f0ee;border-color:#444}h1,h2,a{color:#ff7a93}}</style></head>
+<body><header><img src="ikon-192.png" alt=""><b>Kirala Gitsin</b></header>
+<h1>Yardım ve güvenli kiralama</h1>
+      <h3>Nasıl kiralarım?</h3><ol><li>İlanı aç, “Kiralama talebi gönder”e dokun, tarihleri seç ve sözleşmeyi kabul et.</li><li>İlan sahibi onaylayınca sözleşme oluşur, açık adres görünür.</li><li>Ürünü teslim alırken birlikte kontrol edin, sonra “Ürünü teslim aldım”a bas.</li><li>Süre bitince ürünü iade et; ilan sahibi “Ürünü geri aldım”a basınca kiralama tamamlanır ve birbirinizi değerlendirebilirsiniz. Değerlendirmeler herkese açıktır; kiralamadan önce ürünün ve kişinin puanlarına bakabilirsin.</li></ol>
+      <h3>Güvenli kiralama ipuçları</h3><ul><li>Ödemeyi ürünü görmeden yapma.</li><li>Teslimde ürünü birlikte kontrol edin ve fotoğraflayın.</li><li>Depozito ve teslim koşullarını uygulama mesajıyla yazılı olarak netleştirin.</li><li>Değerlendirmesi olmayan kullanıcılarla kiralarken depozitoyu ürün değerine yakın tutmayı düşün.</li><li>Kiracıdan teslimde kimliğini göstermesini isteyebilirsin; sözleşmedeki adla aynı olmalı.</li></ul>
+      <h3>Ürün iade edilmezse?</h3><p>Kiralamalar sekmesinde gecikmiş kiralamanın “Ne yapmalıyım?” bağlantısı adım adım yol gösterir: yazılı iade çağrısı, depozitodan mahsup, güveni kötüye kullanma (TCK 155) şikâyeti ve icra yolu.</p>
+      <h3>Bize ulaş</h3><p>Uygulamada Profil → <b>Bize yaz</b> bölümünden yazabilirsin; yanıtımız bildirim olarak gelir. Uygulamaya giremiyorsan <a href="https://mtnylmz5531-a11y.github.io/kiraz-web/destek.html">web destek formunu</a> kullan.</p><h2 id="form">Bize yaz</h2>
+<p>Uygulamaya giremiyorsan ya da üye değilsen bu formu kullan. Yanıtımızı e-posta adresine göndeririz.</p>
+<form id="f" novalidate>
+<label for="ep">E-posta adresin</label><input id="ep" type="email" autocomplete="email" maxlength="200" required>
+<label for="ko">Konu</label><input id="ko" maxlength="120" required>
+<label for="me">Mesajın</label><textarea id="me" maxlength="3000" required></textarea>
+<button id="gn">Gönder</button><p class="durum" id="du" role="status"></p></form>
+<nav><a href="./">Uygulamayı aç</a><a href="kullanim-sartlari.html">Kullanım şartları</a><a href="gizlilik.html">Gizlilik ve KVKK</a><a href="destek.html">Destek</a><a href="hesap-silme.html">Hesap silme</a></nav>
+<script>
+(function () {
+  var URL = "https://djobtgboravpiyglgzqj.supabase.co", KEY = "sb_publishable_Or7y5QGtODkW0QW1WOb0sQ_8GBgdbtP";
+  var f = document.getElementById('f'), du = document.getElementById('du'), gn = document.getElementById('gn');
+  function yaz(m, ok) { du.textContent = m; du.className = 'durum ' + (ok ? 'tamam' : 'hata'); }
+  if (!URL) { f.hidden = true; return; }
+  f.onsubmit = function (ev) {
+    ev.preventDefault();
+    var ep = document.getElementById('ep').value.trim(), ko = document.getElementById('ko').value.trim(), me = document.getElementById('me').value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ep)) return yaz('Geçerli bir e-posta adresi yaz.');
+    if (ko.length < 2) return yaz('Konu yaz.');
+    if (me.length < 10) return yaz('Mesajını biraz daha ayrıntılı yaz.');
+    gn.disabled = true; yaz('Gönderiliyor…', true);
+    fetch(URL + '/rest/v1/rpc/destek_gonder', {method: 'POST', headers: {'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + KEY},
+      body: JSON.stringify({p_konu: ko, p_mesaj: me, p_eposta: ep})})
+      .then(function (r) { return r.ok ? null : r.json().then(function (j) { throw new Error(j.message || 'Gönderilemedi'); }); })
+      .then(function () { f.reset(); yaz('Mesajın bize ulaştı. Teşekkürler!', true); })
+      .catch(function (e) { yaz(e.message === 'Failed to fetch' ? 'İnternet bağlantını kontrol et.' : e.message); })
+      .then(function () { gn.disabled = false; });
+  };
+})();
+</script></body></html>
