@@ -1,11 +1,12 @@
 :root{
   color-scheme:light dark;
   --kiraz:#d62246;--kiraz2:#a8132f;--yaprak:#1f6f4a;
-  --bg:light-dark(#ffffff,#121214);--bg2:light-dark(#f5f2f0,#1d1d21);--ink:light-dark(#1b1b1f,#f2f0ee);
-  --soft:light-dark(#6b6770,#a9a5ad);--line:light-dark(#e8e3df,#2c2c31);--card:light-dark(#fff,#1a1a1e);
-  --pink:light-dark(#fde8ec,#3a1820);
+  /* Açık tema (eski tarayıcılarda da çalışsın diye light-dark() kullanılmıyor) */
+  --bg:#ffffff;--bg2:#f5f2f0;--ink:#1b1b1f;--soft:#6b6770;--line:#e8e3df;--card:#fff;--pink:#fde8ec;
   font-family:system-ui,-apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif;
 }
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121214;--bg2:#1d1d21;--ink:#f2f0ee;--soft:#a9a5ad;--line:#2c2c31;--card:#1a1a1e;--pink:#3a1820}}
+:root[data-theme=dark]{--bg:#121214;--bg2:#1d1d21;--ink:#f2f0ee;--soft:#a9a5ad;--line:#2c2c31;--card:#1a1a1e;--pink:#3a1820}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 [hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -23,7 +24,7 @@ svg{flex:none}
 
 /* sekmeler */
 #tabs{position:fixed;bottom:0;left:50%;translate:-50% 0;width:100%;max-width:720px;z-index:20;display:grid;grid-template-columns:repeat(5,1fr);
-  background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  background:var(--bg);background:color-mix(in srgb,var(--bg) 92%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 #tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;font-weight:600;color:var(--soft);position:relative}
 #tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #tabs button[aria-current=page]{color:var(--kiraz)}
@@ -138,7 +139,7 @@ textarea{min-height:110px;resize:vertical}
 .fotolar .yap{position:absolute;left:4px;bottom:4px;min-height:0;background:#000a;color:#fff;border-radius:6px;font-size:11px;font-weight:700;padding:2px 6px}
 .ekle{border:2px dashed var(--line);display:grid;place-items:center;align-content:center;gap:2px;color:var(--soft);font-weight:700;font-size:13px;cursor:pointer}
 .ekle svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2}
-.ekle input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.ekle input{position:absolute;top:0;left:0;right:0;bottom:0;opacity:0;cursor:pointer}
 .hata{color:#c1121f;font-weight:600;font-size:14px;margin:0}
 
 /* listeler */
@@ -191,7 +192,7 @@ textarea{min-height:110px;resize:vertical}
 
 /* ---------- yükleniyor iskeleti */
 .iskelet{padding-top:calc(10px + env(safe-area-inset-top))}
-.sk{background:linear-gradient(90deg,var(--bg2) 30%,color-mix(in srgb,var(--bg2) 60%,var(--line)) 50%,var(--bg2) 70%);background-size:300% 100%;animation:parla 1.2s linear infinite;border-radius:12px}
+.sk{background:var(--bg2);background:linear-gradient(90deg,var(--bg2) 30%,color-mix(in srgb,var(--bg2) 60%,var(--line)) 50%,var(--bg2) 70%);background-size:300% 100%;animation:parla 1.2s linear infinite;border-radius:12px}
 .sk.bas{height:46px;margin:10px 16px}.sk.kare{aspect-ratio:1;border-radius:16px}.sk.satir{height:14px;margin-top:8px}.sk.kisa{width:60%}
 @keyframes parla{from{background-position:100% 0}to{background-position:0 0}}
 .donen{width:26px;height:26px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--kiraz);animation:don 1s linear infinite}
@@ -214,7 +215,7 @@ textarea{min-height:110px;resize:vertical}
 .puan small{color:var(--soft);font-weight:500;display:inline}
 .puan.yok{color:var(--soft);font-weight:500}
 .kisi.satir{text-align:left}
-.guven{display:flex;gap:12px;align-items:flex-start;border:1.5px solid color-mix(in srgb,var(--yaprak) 40%,transparent);background:color-mix(in srgb,var(--yaprak) 8%,var(--bg));border-radius:16px;padding:12px 14px;font-size:14px;color:var(--soft)}
+.guven{display:flex;gap:12px;align-items:flex-start;border:1.5px solid #a5c9b7;background:#eef6f1;border:1.5px solid color-mix(in srgb,var(--yaprak) 40%,transparent);background:color-mix(in srgb,var(--yaprak) 8%,var(--bg));border-radius:16px;padding:12px 14px;font-size:14px;color:var(--soft)}
 .guven svg{width:28px;height:28px;fill:none;stroke:var(--yaprak);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .guven b{display:block;color:var(--ink);font-size:15px}
 .yorum{border-bottom:1px solid var(--line);padding:10px 0}
@@ -226,7 +227,7 @@ textarea{min-height:110px;resize:vertical}
 /* ---------- ortak */
 .link{background:none;border:0;padding:0;min-height:0;color:var(--kiraz);text-decoration:underline;font:inherit;font-weight:600;cursor:pointer;display:inline}
 .kucuk{margin:0;font-size:13px;color:var(--soft)}
-.not.uyari{background:color-mix(in srgb,#dc2626 10%,var(--bg));color:var(--ink);border:1px solid color-mix(in srgb,#dc2626 35%,transparent)}
+.not.uyari{background:#fdecec;border:1px solid #f3b4b4;background:color-mix(in srgb,#dc2626 10%,var(--bg));color:var(--ink);border:1px solid color-mix(in srgb,#dc2626 35%,transparent)}
 .not.tam{display:block;width:calc(100% - 32px);margin:10px 16px 0;text-align:left;font-size:14px}
 .rozet{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--kiraz);color:#fff;font-size:12px;font-weight:800;vertical-align:1px}
 .kalin{color:var(--ink)!important;font-weight:700}
