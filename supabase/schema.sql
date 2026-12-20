@@ -418,6 +418,13 @@ alter table public.sikayetler enable row level security;
 alter table public.engeller   enable row level security;
 alter table public.degerlendirmeler enable row level security;
 
+-- ---------- ERİŞİM İZİNLERİ
+-- Supabase'de "Grant API access to new tables automatically" kapalı olsa da uygulama çalışsın.
+-- Kimin hangi satırı görüp değiştirebileceğini aşağıdaki RLS kuralları belirler.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant select on public.ilanlar, public.degerlendirmeler to anon;
+
 drop policy if exists "profil oku" on public.profiles;
 create policy "profil oku" on public.profiles for select using (true);
 -- Telefon numarası herkese açık olmasın: yalnızca ad ve il okunabilir, kendi profilini RPC ile alırsın.
@@ -506,3 +513,7 @@ create policy "foto yukle" on storage.objects for insert to authenticated
 drop policy if exists "foto sil" on storage.objects;
 create policy "foto sil" on storage.objects for delete to authenticated
   using (bucket_id = 'ilan-fotolari' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------- FONKSİYON İZİNLERİ
+grant execute on all functions in schema public to anon, authenticated;
+revoke execute on function public.hesabimi_sil() from public, anon;
