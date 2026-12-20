@@ -1,4 +1,4 @@
--- Kiraz – Supabase veritabanı şeması
+-- Kirala Gitsin – Supabase veritabanı şeması
 -- Supabase panelinde: SQL Editor → New query → bu dosyanın tamamını yapıştır → Run.
 -- Tekrar çalıştırılabilir (var olanları atlar).
 
@@ -164,7 +164,7 @@ begin
 end $$;
 
 -- SABLON BASLA (bu bölümü elle değiştirmeyin: node tools/sablon.js www/sozlesme.js'den üretir)
-create or replace function public.sozlesme_surumu() returns text language sql immutable as $sablon$ select '2026-12-1'::text $sablon$;
+create or replace function public.sozlesme_surumu() returns text language sql immutable as $sablon$ select '2026-12-2'::text $sablon$;
 create or replace function public.sozlesme_sablonu() returns text language sql immutable as $sablon$ select $metin$KİRALAMA SÖZLEŞMESİ (TAŞINIR MAL KİRASI)
 Sözleşme no: {{TALEP_NO}}
 
@@ -179,7 +179,7 @@ T.C. kimlik no: {{KIRACI_TC}}
 Adres: {{KIRACI_ADRES}}
 Telefon: {{KIRACI_TEL}}
 
-Kiraz uygulaması ("Platform") tarafları buluşturan bir aracı hizmettir; bu sözleşmenin tarafı değildir.
+Kirala Gitsin uygulaması ("Platform") tarafları buluşturan bir aracı hizmettir; bu sözleşmenin tarafı değildir.
 
 MADDE 2 – KONU
 Bu sözleşme, aşağıda belirtilen taşınır malın ("Ürün") kira bedeli karşılığında Kiracının kullanımına bırakılmasına ilişkindir ve 6098 sayılı Türk Borçlar Kanunu'nun (TBK) kira sözleşmesine ilişkin hükümlerine (m. 299 vd.) tabidir.
