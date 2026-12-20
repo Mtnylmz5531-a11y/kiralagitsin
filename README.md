@@ -151,8 +151,8 @@ Android'de bu kimliği ayrıca `android/app/build.gradle` içindeki **`applicati
 ### Her iki mağaza
 - [ ] Supabase bağlı, `config.js` dolu, demo yazısı görünmüyor.
 - [x] Web sayfaları (`node tools/sayfalar.js` ile `www/metinler.js`'ten üretilir, sitede yayında):
-      gizlilik `https://mtnylmz5531-a11y.github.io/kiraz-web/gizlilik.html`, şartlar `https://mtnylmz5531-a11y.github.io/kiraz-web/kullanim-sartlari.html`,
-      destek `https://mtnylmz5531-a11y.github.io/kiraz-web/destek.html` (destek formu), hesap silme `https://mtnylmz5531-a11y.github.io/kiraz-web/hesap-silme.html`.
+      gizlilik `https://mtnylmz5531-a11y.github.io/kiralagitsin/gizlilik.html`, şartlar `https://mtnylmz5531-a11y.github.io/kiralagitsin/kullanim-sartlari.html`,
+      destek `https://mtnylmz5531-a11y.github.io/kiralagitsin/destek.html` (destek formu), hesap silme `https://mtnylmz5531-a11y.github.io/kiralagitsin/hesap-silme.html`.
       Mağaza formlarında **Gizlilik politikası URL'si** ve **Destek URL'si** olarak bunları gir. Alan adını alınca adresleri güncelle.
 - [ ] **İçerik denetimi:** Şikâyetler ve destek mesajları uygulamada **Profil → Yönetim** ekranına düşer, yöneticiye bildirim gelir.
       **24 saat içinde** karar ver: ilanı kaldır, kullanıcıyı askıya al ya da geçersiz say. Uygunsuz değerlendirmeleri yorumun altındaki
