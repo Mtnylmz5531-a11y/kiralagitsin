@@ -343,7 +343,7 @@ function supa() {
     async cikis() { await sb.auth.signOut(); me = null; },
     bildirimVar: true,
     async vapidAnahtar() {
-      const r = await fetch(`${C.SUPABASE_URL}/functions/v1/bildirim?vapid=1`).catch(() => null);
+      const r = await fetch(`${C.SUPABASE_URL}/functions/v1/${C.BILDIRIM_FONKSIYON || 'bildirim'}?vapid=1`).catch(() => null);
       const j = r?.ok ? await r.json().catch(() => null) : null;
       if (!j?.anahtar) throw new Error('Bildirim servisi henüz kurulmamış.');
       return j.anahtar;
