@@ -43,7 +43,10 @@ const NATIVE = !!Cap?.isNativePlatform?.();
 
 // ============================================================ alt sayfa (sheet), belge ve tam ekran galeri
 const sheet = $('#sheet'), belge = $('#belge'), tam = $('#tam');
-function ac(html) { $('#sheetIc').innerHTML = html; if (!sheet.open) sheet.showModal(); $('#sheetIc').scrollTop = 0; return $('#sheetIc'); }
+function ac(html) { $('#sheetIc').innerHTML = html; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; return $('#sheetIc'); }
+// Herhangi bir pencere açıkken arka sayfayı kilitle
+const kilitGuncelle = () => document.documentElement.classList.toggle('kilitli', sheet.open || belge.open || tam.open);
+[sheet, belge, tam].forEach(d => new MutationObserver(kilitGuncelle).observe(d, {attributes: true, attributeFilter: ['open']}));
 function kapat() { if (sheet.open) sheet.close(); }
 [sheet, belge].forEach(d => d.addEventListener('click', ev => { if (ev.target === d) d.close(); }));
 function onayla(baslik, metin, dugme, f) {
