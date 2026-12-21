@@ -167,7 +167,7 @@ export async function isle(istek, db) {
   const apns = {anahtar: ortam('APNS_KEY'), anahtarId: ortam('APNS_KEY_ID'), takim: ortam('APNS_TEAM_ID'),
     paket: ortam('APNS_BUNDLE_ID') || 'com.kiralagitsin.app', sandbox: ortam('APNS_SANDBOX') === '1'};
   const fcm = ortam('FCM_SERVICE_ACCOUNT');
-  const konu = ortam('VAPID_SUBJECT') || 'mailto:bildirim@kiralagitsin.com';
+  const konu = ortam('VAPID_SUBJECT') || 'mailto:bildirim@kiralagitsin.tr';
   const vapid = cihazlar.some(c => c.tur === 'web') ? await vapidAnahtarlari(db) : null;
   const yuk = JSON.stringify({baslik: b.baslik, metin: b.metin, hedef: b.hedef, id: b.id});
 

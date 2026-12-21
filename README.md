@@ -151,8 +151,8 @@ Android'de bu kimliği ayrıca `android/app/build.gradle` içindeki **`applicati
 ### Her iki mağaza
 - [ ] Supabase bağlı, `config.js` dolu, demo yazısı görünmüyor.
 - [x] Web sayfaları (`node tools/sayfalar.js` ile `www/metinler.js`'ten üretilir, sitede yayında):
-      gizlilik `https://mtnylmz5531-a11y.github.io/kiralagitsin/gizlilik.html`, şartlar `https://mtnylmz5531-a11y.github.io/kiralagitsin/kullanim-sartlari.html`,
-      destek `https://mtnylmz5531-a11y.github.io/kiralagitsin/destek.html` (destek formu), hesap silme `https://mtnylmz5531-a11y.github.io/kiralagitsin/hesap-silme.html`.
+      gizlilik `https://kiralagitsin.tr/gizlilik.html`, şartlar `https://kiralagitsin.tr/kullanim-sartlari.html`,
+      destek `https://kiralagitsin.tr/destek.html` (destek formu), hesap silme `https://kiralagitsin.tr/hesap-silme.html`.
       Mağaza formlarında **Gizlilik politikası URL'si** ve **Destek URL'si** olarak bunları gir. Alan adını alınca adresleri güncelle.
 - [ ] **İçerik denetimi:** Şikâyetler ve destek mesajları uygulamada **Profil → Yönetim** ekranına düşer, yöneticiye bildirim gelir.
       **24 saat içinde** karar ver: ilanı kaldır, kullanıcıyı askıya al ya da geçersiz say. Uygunsuz değerlendirmeleri yorumun altındaki
@@ -197,12 +197,12 @@ Aktarımda **şifreleniyor** (HTTPS). Kullanıcı **silme talebinde bulunabiliyo
 
 Mağaza sayfası için hazır açıklama, anahtar kelimeler ve inceleme notu: `MAGAZA.md`.
 
-## Alan adına geçiş (kiralagitsin.com)
-Her şey hazır: sitenin `alan-adi` dalında (branch) kiralagitsin.com'a göre ayarlanmış sürüm bekliyor
-(`node tools/alan-adi.js kiralagitsin.com` ile üretildi: CNAME, paylaşım etiketleri, robots.txt, sitemap.xml).
+## Alan adına geçiş (kiralagitsin.tr)
+Her şey hazır: sitenin `alan-adi-tr` dalında (branch) kiralagitsin.tr'a göre ayarlanmış sürüm bekliyor
+(`node tools/alan-adi.js kiralagitsin.tr` ile üretildi: CNAME, paylaşım etiketleri, robots.txt, sitemap.xml).
 Alan adını aldıktan sonra sırasıyla:
 
-1. **DNS kayıtları** (Cloudflare → alan adı → DNS → Records → Add record). Hepsinde *Proxy status* = **DNS only** (gri bulut):
+1. **DNS kayıtları** (Natro → alan adı → DNS yönetimi).
    | Tür | Ad | Değer |
    |---|---|---|
    | A | @ | 185.199.108.153 |
@@ -210,12 +210,12 @@ Alan adını aldıktan sonra sırasıyla:
    | A | @ | 185.199.110.153 |
    | A | @ | 185.199.111.153 |
    | CNAME | www | mtnylmz5531-a11y.github.io |
-2. **Siteyi yeni sürüme geçir:** GitHub'da `alan-adi` dalını `main`'e birleştir (Pull request → Merge).
-   GitHub → Settings → Pages'te *Custom domain* `kiralagitsin.com` görünür; DNS oturunca (birkaç dakika–birkaç saat)
+2. **Siteyi yeni sürüme geçir:** GitHub'da `alan-adi-tr` dalını `main`'e birleştir (Pull request → Merge).
+   GitHub → Settings → Pages'te *Custom domain* `kiralagitsin.tr` görünür; DNS oturunca (birkaç dakika–birkaç saat)
    **Enforce HTTPS** kutusunu işaretle. Eski github.io adresi yeni adrese kendiliğinden yönlenir.
-3. **Supabase → Authentication → URL Configuration:** *Site URL* = `https://kiralagitsin.com`,
-   *Redirect URLs* listesine `https://kiralagitsin.com/sifre-yenile.html` ekle.
-4. Ana ekrandaki eski simgeyi silip `https://kiralagitsin.com`'u yeniden ekle; Profil → Bildirimler'den bildirimi yeniden aç.
+3. **Supabase → Authentication → URL Configuration:** *Site URL* = `https://kiralagitsin.tr`,
+   *Redirect URLs* listesine `https://kiralagitsin.tr/sifre-yenile.html` ekle.
+4. Ana ekrandaki eski simgeyi silip `https://kiralagitsin.tr`'u yeniden ekle; Profil → Bildirimler'den bildirimi yeniden aç.
 5. Mağaza formlarındaki gizlilik ve destek adreslerini `MAGAZA.md`'deki yeni adreslerle güncelle.
 
 ## Sonraki adımlar (isteğe bağlı)
