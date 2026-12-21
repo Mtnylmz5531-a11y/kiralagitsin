@@ -408,7 +408,7 @@ function supa() {
       sart();
       const al = async (t, q) => { const {data} = await q(sb.from(t).select('*')); return data || []; };
       const [profil, ilanlar, talepler, mesajlar, favoriler, degerlendirmeler, engeller, destek, sikayetler] = await Promise.all([
-        al('profiles', q => q.eq('id', me)), al('ilanlar', q => q.eq('sahip', me)), al('talepler', q => q.or(`kiraci.eq.${me},sahip.eq.${me}`)),
+        sb.rpc('benim_profilim').then(r => r.data || []), al('ilanlar', q => q.eq('sahip', me)), al('talepler', q => q.or(`kiraci.eq.${me},sahip.eq.${me}`)),
         al('mesajlar', q => q.or(`gonderen.eq.${me},alici.eq.${me}`).limit(5000)), al('favoriler', q => q.eq('kullanici', me)),
         al('degerlendirmeler', q => q.or(`yazan.eq.${me},hedef.eq.${me}`)), al('engeller', q => q.eq('engelleyen', me)),
         al('destek', q => q.eq('kullanici', me)), al('sikayetler', q => q.eq('sikayet_eden', me))]);

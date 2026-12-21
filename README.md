@@ -10,7 +10,7 @@ Sunucu tarafı [Supabase](https://supabase.com): giriş, veritabanı, fotoğraf 
 |---|---|
 | Keşfet | Arama, 81 ile göre filtre, 14 kategori, **sıralama** (en yeni / en ucuz / en pahalı), **sayfa sayfa yükleme**, favoriler |
 | Kıyafet | "Kıyafet ve aksesuar" kategorisinde **tür** (abiye, gelinlik, damatlık, bindallı, kostüm…), **beden** ve **kimin için** alanları; keşfette bu üçüne göre filtre, kartlarda beden etiketi |
-| İlan ver | **En fazla 10 fotoğraf** (kapak seçimi, otomatik küçültme), başlık, **kategori**, marka/model, ürün durumu, açıklama, **günlük / haftalık / aylık fiyat**, depozito, **ürün değeri**, **il, ilçe, mahalle, açık adres**, **telefon** (ilanda göster/gizle) |
+| İlan ver | **En fazla 10 fotoğraf** (kapak seçimi, otomatik küçültme), başlık, **kategori**, marka/model, ürün durumu, açıklama, **günlük / haftalık / aylık fiyat**, depozito, **ürün değeri**, **il, ilçe, mahalle, açık adres**, **telefon** (ilanda görünmez) |
 | İlan detayı | Kaydırmalı ve **tam ekran** foto galerisi, fiyat tablosu, dolu tarihler, ilan sahibinin **puanı ve kiracı yorumları**, sözleşme önizlemesi |
 | Kiralama sözleşmesi | Kiracı talep gönderirken, ilan sahibi onaylarken sözleşmeyi kabul eder. Onayda iki tarafın ad, T.C. kimlik no, adres ve telefonuyla **sunucuda oluşturulur ve değiştirilemez**. Paylaş / kopyala. |
 | Kiralama akışı | Talep → onay (çakışan bekleyen talepler otomatik reddedilir) → kiracı **"Ürünü teslim aldım"** → ilan sahibi **"Ürünü geri aldım"** → iki taraf birbirini **puanlar**. Teslim ve iade zamanları kayıt altına alınır. |
@@ -20,7 +20,7 @@ Sunucu tarafı [Supabase](https://supabase.com): giriş, veritabanı, fotoğraf 
 | Güvenlik | Şikâyet et, kullanıcı engelle (engellenen mesaj ve talep gönderemez), 18 yaş ve şartlar onayı |
 
 **Gizlilik kuralı:** Herkes yalnızca il, ilçe ve mahalleyi görür. Açık adresi, ilan sahibi talebi onayladıktan sonra
-yalnızca o kiracı görür. Telefon "ilanda göster" kapalıysa aynı kural ona da uygulanır. T.C. kimlik numarası ve
+yalnızca o kiracı görür. Telefon da aynı kurala uyar ve hiçbir zaman ilanda görünmez. Başkaları adı "Ayşe K." biçiminde görür. T.C. kimlik numarası ve
 kullanıcı adresi hiçbir listede görünmez; yalnızca onaylanan kiralamanın sözleşmesinde karşı tarafa gösterilir.
 Bu kurallar sunucuda (`supabase/schema.sql`) uygulanır; uygulama kodu değiştirilse bile aşılamaz.
 
