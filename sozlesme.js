@@ -87,7 +87,9 @@ function tcGecerli(tc) {
   return (on + 10) % 10 === d[9] && d.slice(0, 10).reduce((a, b) => a + b, 0) % 10 === d[10];
 }
 
-const doldur = v => SABLON.replace(/\{\{(\w+)\}\}/g, (m, k) => v[k] ?? m);
+// Kullanıcı metni tek satır yazılır: sözleşmeye sahte madde ya da şablon alanı eklenemesin (sunucuyla aynı)
+const tekSatir = x => String(x).replace(/\{/g, '(').replace(/\}/g, ')').replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim();
+const doldur = v => SABLON.replace(/\{\{(\w+)\}\}/g, (m, k) => v[k] == null ? m : tekSatir(v[k]));
 
 // Uygulama içi önizleme: bilinmeyen alanlar açıklama ile doldurulur
 function onizle({ilan, adres, kiraci, sahip, baslangic, bitis, gun, tutar, kiraciOnay, talepNo}) {

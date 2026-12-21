@@ -308,3 +308,20 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 :root[data-theme=dark] .ornek-not{background:#172554;border-color:#1e40af;color:#dbeafe}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ornek-not{background:#172554;border-color:#1e40af;color:#dbeafe}}
 .talep .row .btn{padding:0 8px;white-space:normal;line-height:1.2}
+
+/* ---------- ekran geçişleri */
+.iskelet{animation:belir .15s ease-out .12s both}
+#view[data-yon=ileri]>*:not(.iskelet){animation:ileri .24s cubic-bezier(.2,.8,.2,1) backwards}
+#view[data-yon=geri]>*:not(.iskelet){animation:geri .24s cubic-bezier(.2,.8,.2,1) backwards}
+#view[data-yon=sekme]>*:not(.iskelet){animation:belir .18s ease-out backwards}
+@keyframes ileri{from{opacity:0;transform:translateX(28px)}}
+@keyframes geri{from{opacity:0;transform:translateX(-28px)}}
+@keyframes belir{from{opacity:0}}
+#belge[open]{animation:yukari .22s ease-out}
+#tam[open]{animation:belir .18s ease-out}
+#sheet[open]::backdrop,#belge[open]::backdrop{animation:belir .2s ease-out}
+.kart,.satir,.btn,.chip,.ib,#tabs button{transition:transform .12s ease-out,opacity .12s}
+.kart:active{transform:scale(.98)}
+.btn:active:not(:disabled),.chip:active,.ib:active{transform:scale(.96)}
+#tabs button:active svg{transform:scale(.9)}#tabs svg{transition:transform .12s ease-out}
+html,body{overscroll-behavior-x:none}
