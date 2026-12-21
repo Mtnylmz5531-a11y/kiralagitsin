@@ -307,3 +307,4 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .ornek-not{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a}
 :root[data-theme=dark] .ornek-not{background:#172554;border-color:#1e40af;color:#dbeafe}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ornek-not{background:#172554;border-color:#1e40af;color:#dbeafe}}
+.talep .row .btn{padding:0 8px;white-space:normal;line-height:1.2}

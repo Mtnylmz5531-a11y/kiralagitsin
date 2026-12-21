@@ -583,6 +583,7 @@ G.ilanver = async ({id} = {}) => {
     if (yuklenen) return h('Fotoğraflar yükleniyor, biraz bekle.');
     if (!fotolar.length) return h('En az bir fotoğraf ekle.');
     if (r.baslik.length < 3) return h('İlan başlığı en az 3 karakter olmalı.');
+    if (telIceriyor(r.baslik) || telIceriyor(r.aciklama)) return h('İlan metnine telefon numarası yazma. Numaran, talebini onayladığın kiracıya otomatik görünür.');
     if (!r.kategori) return h('Kategori seç.');
     if (giyim && (!r.ozellikler.tur || !r.ozellikler.beden)) return h('Kıyafet türünü ve bedeni seç.');
     if ([r.gunluk, r.haftalik, r.aylik].some(x => x != null && (isNaN(x) || x <= 0))) return h('Kira fiyatlarını sıfırdan büyük bir sayı olarak gir.');
@@ -698,7 +699,16 @@ G.talepler = async ({sekme: s = 'gelen'} = {}) => {
   V.querySelectorAll('[data-gecikme]').forEach(x => x.onclick = () => gecikmeSayfa(bul(x.dataset.gecikme), ilanlar.find(y => y.id === bul(x.dataset.gecikme).ilan), s));
   V.querySelectorAll('[data-t]').forEach(x => x.onclick = () => talepIslem(bul(x.dataset.t), x.dataset.d, ilanlar.find(y => y.id === bul(x.dataset.t).ilan), kisiler.find(y => y.id === bul(x.dataset.t).kiraci), x));
 };
+// Telefon yalnızca onaylanan kiralamada görünür; numara iki tarafın sözleşmesinden okunur
+function karsiTel(x, s) {
+  if (!x.sozlesme || !['onaylandi', 'teslim_edildi'].includes(x.durum)) return '';
+  const tel = [...x.sozlesme.matchAll(/^Telefon: (.+)$/gm)].map(m => m[1].trim())[s === 'gelen' ? 1 : 0] || '';
+  return tel.replace(/\D/g, '').length >= 10 ? tel : '';
+}
+// İlan metnine yazılan telefon numarasını yakala (05xx xxx xx xx, +90 5xx…)
+const telIceriyor = m => /(?<!\d)(?:\+?90|0)?[\s().-]*5\d{2}[\s().-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}(?!\d)/.test(m);
 function talepKart(x, s, i, karsi, yazdim) {
+  const tel = karsiTel(x, s);
   const b = Api.bugun();
   const gecti = x.durum === 'beklemede' && x.baslangic < b;
   const gecikti = x.durum === 'teslim_edildi' && x.bitis < b;
@@ -723,6 +733,7 @@ function talepKart(x, s, i, karsi, yazdim) {
     <button class="satir" ${i ? `data-ilan="${e(x.ilan)}"` : ''} style="padding:0"><span class="mini">${i ? kapak(i) : ''}</span><div><b>${e(i?.baslik || 'İlan kaldırılmış')}</b><small>${tarih(x.baslangic)} – ${tarih(x.bitis)} · ${Api.gunSay(x.baslangic, x.bitis)} gün</small><small>${para(x.tutar)}${i && +i.depozito ? ' + depozito ' + para(i.depozito) : ''}</small></div><span class="durum d-${d}">${DURUM[d]}</span></button>
     <div class="kisi"><span class="avatar" style="width:36px;height:36px;font-size:15px">${basHarf(karsi?.ad)}</span><div><b>${e(karsi?.ad || 'Silinmiş kullanıcı')}</b><small>${s === 'gelen' ? 'Kiracı' : 'İlan sahibi'}</small></div>
       ${karsi && x.ilan ? `<button class="btn cizgi" data-msj="${e(x.ilan)}|${e(karsi.id)}" style="min-height:40px">${ic(I.mesaj)}Mesaj</button>` : ''}</div>
+    ${tel ? `<a class="btn cizgi" href="tel:${e(tel.replace(/[^\d+]/g, ''))}">${ic(I.tel)}${e(tel)}</a>` : ''}
     ${x.notu ? `<div class="not">“${e(x.notu)}”</div>` : ''}
     ${bilgi ? `<div class="not ${gecikti ? 'uyari' : ''}">${bilgi}</div>` : ''}
     ${x.sozlesme ? `<button class="sozlesme-btn" data-soz="${x.id}">${ic(I.belge)}<span><b>Kiralama sözleşmesi</b><small>No ${e(x.id.replace(/-/g, '').slice(0, 8).toUpperCase())}${x.teslim_at ? ' · teslim ' + saat(x.teslim_at) : ''}${x.iade_at ? ' · iade ' + saat(x.iade_at) : ''}</small></span></button>` : ''}
