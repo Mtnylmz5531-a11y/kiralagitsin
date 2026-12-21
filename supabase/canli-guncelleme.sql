@@ -194,6 +194,9 @@ alter table public.talepler add column if not exists kiraci_onay timestamptz;
 alter table public.talepler add column if not exists sahip_onay timestamptz;
 alter table public.talepler add column if not exists teslim_at timestamptz;
 alter table public.talepler add column if not exists iade_at timestamptz;
+-- Karşı tarafın beyanı: ilan sahibi "teslim ettim", kiracı "iade ettim" (durumu değiştirmez, ürünü alan taraf onaylar)
+alter table public.talepler add column if not exists teslim_beyan_at timestamptz;
+alter table public.talepler add column if not exists iade_beyan_at timestamptz;
 alter table public.talepler add column if not exists sozlesme text;
 alter table public.talepler add column if not exists sozlesme_surum text;
 -- Kiracının talep anında kabul ettiği şartlar: ilan sahibi sonradan değiştirse de sözleşme bunlarla kurulur
@@ -352,6 +355,7 @@ $$;
 create or replace function public.talep_denetle() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare i ilanlar; k profiles; s profiles; a text; zaman text := to_char(now() at time zone 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI');
+  bugun date := (now() at time zone 'Europe/Istanbul')::date;
 begin
   if tg_op = 'INSERT' then
     select * into i from ilanlar where id = new.ilan;
@@ -386,6 +390,7 @@ begin
     new.sart := jsonb_build_object('urun', public.urun_adi(i), 'marka', i.marka, 'durum', i.durum, 'depozito', i.depozito,
       'urun_degeri', i.urun_degeri, 'gecikme', round(i.gunluk_esdeger * 1.5));
     new.sahip_onay := null; new.teslim_at := null; new.iade_at := null; new.sozlesme := null;
+    new.teslim_beyan_at := null; new.iade_beyan_at := null;
     return new;
   end if;
 
@@ -399,6 +404,18 @@ begin
   end if;
   new.kiraci_onay := old.kiraci_onay; new.sahip_onay := old.sahip_onay; new.teslim_at := old.teslim_at;
   new.iade_at := old.iade_at; new.sozlesme := old.sozlesme; new.sozlesme_surum := old.sozlesme_surum; new.sart := old.sart;
+  -- Beyanlar bir kez, yalnızca ilgili tarafça ve doğru aşamada yapılır; zamanı sunucu yazar
+  if new.durum = old.durum and new.teslim_beyan_at is not null and old.teslim_beyan_at is null then
+    if auth.uid() is distinct from old.sahip or old.durum <> 'onaylandi' then raise exception 'Bu işleme izin yok'; end if;
+    if old.baslangic > bugun + 1 then raise exception 'Teslim en erken başlangıçtan bir gün önce kaydedilebilir'; end if;
+    new.teslim_beyan_at := now();
+  else new.teslim_beyan_at := old.teslim_beyan_at;
+  end if;
+  if new.durum = old.durum and new.iade_beyan_at is not null and old.iade_beyan_at is null then
+    if auth.uid() is distinct from old.kiraci or old.durum <> 'teslim_edildi' then raise exception 'Bu işleme izin yok'; end if;
+    new.iade_beyan_at := now();
+  else new.iade_beyan_at := old.iade_beyan_at;
+  end if;
   if new.durum = old.durum then return new; end if;
 
   if auth.uid() = old.sahip and old.durum = 'beklemede' and new.durum = 'reddedildi' then null;
@@ -436,8 +453,11 @@ begin
       'TESLIM_YERI', concat_ws(', ', nullif(trim(coalesce(a, '')), ''), nullif(i.mahalle, ''), i.ilce, i.il),
       'KIRACI_ONAY', to_char(old.kiraci_onay at time zone 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI'), 'SAHIP_ONAY', zaman));
   elsif auth.uid() = old.sahip and old.durum = 'onaylandi' and new.durum = 'iptal' then null;
-  elsif auth.uid() = old.kiraci and old.durum in ('beklemede','onaylandi') and new.durum = 'iptal' then null;
-  elsif auth.uid() = old.kiraci and old.durum = 'onaylandi' and new.durum = 'teslim_edildi' then new.teslim_at := now();
+  elsif auth.uid() = old.kiraci and old.durum in ('beklemede','onaylandi') and new.durum = 'iptal' then
+    if old.teslim_beyan_at is not null then raise exception 'İlan sahibi ürünü teslim ettiğini bildirdi. Ürünü almadıysan ona yaz; kiralamayı o iptal edebilir.'; end if;
+  elsif auth.uid() = old.kiraci and old.durum = 'onaylandi' and new.durum = 'teslim_edildi' then
+    if old.baslangic > bugun + 1 then raise exception 'Teslim en erken başlangıçtan bir gün önce kaydedilebilir'; end if;
+    new.teslim_at := now();
   elsif auth.uid() = old.sahip and old.durum = 'teslim_edildi' and new.durum = 'tamamlandi' then new.iade_at := now();
   elsif public.yonetici_mi() and old.durum = 'beklemede' and new.durum in ('reddedildi','iptal') then null;
   else raise exception 'Bu durum değişikliğine izin yok';
@@ -834,6 +854,10 @@ begin
         baslik || ' iadesi onaylandı. Deneyimini değerlendirmeyi unutma.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
       else null;
     end case;
+  elsif new.teslim_beyan_at is not null and old.teslim_beyan_at is null then
+    perform bildirim_ekle(new.kiraci, 'Ürünü teslim aldın mı?', 'İlan sahibi ' || baslik || ' ürününü teslim ettiğini bildirdi. Aldıysan “Ürünü teslim aldım”a bas.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
+  elsif new.iade_beyan_at is not null and old.iade_beyan_at is null then
+    perform bildirim_ekle(new.sahip, 'Ürünü geri aldın mı?', 'Kiracı ' || baslik || ' ürününü iade ettiğini bildirdi. Kontrol edip “Ürünü geri aldım”a bas.', jsonb_build_object('git', 'talepler', 'sekme', 'gelen'));
   end if;
   return null;
 end $$;
@@ -1073,14 +1097,20 @@ language plpgsql security definer set search_path = public as $$
 declare t record; bugun date := (now() at time zone 'Europe/Istanbul')::date; n integer := 0;
 begin
   for t in select x.*, coalesce(i.baslik, 'İlan') as baslik from talepler x left join ilanlar i on i.id = x.ilan
-           where (x.durum = 'onaylandi' and x.baslangic = bugun + 1)
+           where (x.durum = 'onaylandi' and (x.baslangic = bugun + 1 or (x.teslim_beyan_at at time zone 'Europe/Istanbul')::date = bugun - 1))
+              or (x.durum = 'teslim_edildi' and (x.iade_beyan_at at time zone 'Europe/Istanbul')::date = bugun - 1)
               or (x.durum = 'teslim_edildi' and x.bitis in (bugun + 1, bugun - 1))
               or (x.durum = 'beklemede' and x.baslangic = bugun + 1) loop
-    if t.durum = 'onaylandi' then
-      perform bildirim_ekle(t.kiraci, 'Yarın teslim günü', '“' || t.baslik || '” yarın teslim alınacak. Teslimde ürünü birlikte kontrol edin.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
-      perform bildirim_ekle(t.sahip, 'Yarın teslim günü', '“' || t.baslik || '” yarın kiracıya teslim edilecek.', jsonb_build_object('git', 'talepler', 'sekme', 'gelen'));
+    if t.durum = 'onaylandi' and t.teslim_beyan_at is not null then
+      perform bildirim_ekle(t.kiraci, 'Teslim onayın bekleniyor', 'İlan sahibi “' || t.baslik || '” ürününü teslim ettiğini bildirdi. Aldıysan “Ürünü teslim aldım”a bas.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
+    elsif t.durum = 'teslim_edildi' and t.iade_beyan_at is not null then
+      perform bildirim_ekle(t.sahip, 'İade onayın bekleniyor', 'Kiracı “' || t.baslik || '” ürününü iade ettiğini bildirdi. Aldıysan “Ürünü geri aldım”a bas; almadıysan kiracıya yaz.', jsonb_build_object('git', 'talepler', 'sekme', 'gelen'));
+    elsif t.durum = 'onaylandi' then
+      perform bildirim_ekle(t.kiraci, 'Yarın teslim günü', '“' || t.baslik || '” ürününü yarın (' || to_char(t.baslangic, 'DD.MM.YYYY') || ') teslim alacaksın. Teslimde ürünü birlikte kontrol edin.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
+      perform bildirim_ekle(t.sahip, 'Yarın teslim günü', '“' || t.baslik || '” ürününü yarın (' || to_char(t.baslangic, 'DD.MM.YYYY') || ') kiracıya teslim etmen gerekiyor.', jsonb_build_object('git', 'talepler', 'sekme', 'gelen'));
     elsif t.durum = 'teslim_edildi' and t.bitis = bugun + 1 then
-      perform bildirim_ekle(t.kiraci, 'Yarın iade günü', '“' || t.baslik || '” yarın iade edilmeli. Sözleşmedeki süreye uymayı unutma.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
+      perform bildirim_ekle(t.kiraci, 'Yarın iade günü', '“' || t.baslik || '” ürününü yarın (' || to_char(t.bitis, 'DD.MM.YYYY') || ') iade etmen gerekiyor. Yer ve saati ilan sahibiyle kararlaştır.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
+      perform bildirim_ekle(t.sahip, 'Ürünün yarın iade edilecek', '“' || t.baslik || '” yarın (' || to_char(t.bitis, 'DD.MM.YYYY') || ') sana iade edilecek. Teslim alınca “Ürünü geri aldım”a bas.', jsonb_build_object('git', 'talepler', 'sekme', 'gelen'));
     elsif t.durum = 'teslim_edildi' then
       perform bildirim_ekle(t.kiraci, 'İade tarihi geçti', '“' || t.baslik || '” dün iade edilmeliydi. Gecikme bedeli işliyor; ürünü hemen iade et.', jsonb_build_object('git', 'talepler', 'sekme', 'giden'));
       perform bildirim_ekle(t.sahip, 'Ürün iade edilmedi mi?', '“' || t.baslik || '” iade tarihi geçti. Ürünü aldıysan “Ürünü geri aldım”a bas; almadıysan ne yapacağını Kiralamalar’da adım adım gösteriyoruz.', jsonb_build_object('git', 'talepler', 'sekme', 'gelen'));

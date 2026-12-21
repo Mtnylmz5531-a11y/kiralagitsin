@@ -18,6 +18,7 @@ const I = {
 };
 const gun = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const tarih = s => gun(s).toLocaleDateString('tr-TR', {day: 'numeric', month: 'short', year: 'numeric'});
+const tamSaat = iso => new Date(iso).toLocaleString('tr-TR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
 const saat = iso => { const d = new Date(iso), b = new Date(); return d.toDateString() === b.toDateString() ? d.toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'}) : d.toLocaleDateString('tr-TR', {day: 'numeric', month: 'short'}); };
 const ph = k => { const c = kat(k); return `<div class="ph" style="background:linear-gradient(135deg,${c.renk},color-mix(in srgb,${c.renk} 60%,#000))">${ic(c.i)}</div>`; };
 const kapak = i => i.fotolar?.length ? `<img src="${e(i.fotolar[0])}" alt="" loading="lazy">` : ph(i.kategori);
@@ -108,7 +109,7 @@ async function rozetler() {
   try {
     const [t, m] = await Promise.all([Api.talepler(), Api.tumMesajlar()]);
     const b = Api.bugun();
-    $('#talepDot').hidden = !t.some(x => (x.sahip === ME && x.durum === 'beklemede' && x.baslangic >= b) || (x.durum === 'teslim_edildi' && x.bitis < b));
+    $('#talepDot').hidden = !t.some(x => (x.sahip === ME && x.durum === 'beklemede' && x.baslangic >= b) || (x.durum === 'teslim_edildi' && (x.iade_beyan_at ? x.sahip === ME : x.bitis < b)) || (x.durum === 'onaylandi' && x.teslim_beyan_at && x.kiraci === ME));
     const o = okundu();
     $('#mesajDot').hidden = !m.some(x => yeniMi(x, o));
   } catch {}
@@ -705,7 +706,7 @@ G.sohbet = async ({ilan, karsi}) => {
 };
 
 // ---------- TALEPLER
-const DURUM = {beklemede: 'Onay bekliyor', onaylandi: 'Onaylandı', teslim_edildi: 'Kiracıda', reddedildi: 'Reddedildi', iptal: 'İptal edildi', tamamlandi: 'Tamamlandı', gecti: 'Süresi geçti', gecikti: 'İade gecikti'};
+const DURUM = {beklemede: 'Onay bekliyor', onaylandi: 'Onaylandı', teslim_edildi: 'Kiracıda', reddedildi: 'Reddedildi', iptal: 'İptal edildi', tamamlandi: 'Tamamlandı', gecti: 'Süresi geçti', gecikti: 'İade gecikti', teslim_beyan: 'Teslim onayı', iade_beyan: 'İade onayı'};
 G.talepler = async ({sekme: s = 'gelen'} = {}) => {
   if (!ME) return girisGerek('Kiralamalar');
   const ok = canli();
@@ -743,21 +744,36 @@ function talepKart(x, s, i, karsi, yazdim) {
   const tel = karsiTel(x, s);
   const b = Api.bugun();
   const gecti = x.durum === 'beklemede' && x.baslangic < b;
-  const gecikti = x.durum === 'teslim_edildi' && x.bitis < b;
-  const d = gecti ? 'gecti' : gecikti ? 'gecikti' : x.durum;
+  // İki taraflı kayıt: veren taraf beyan eder, alan taraf onaylar (durumu yalnızca alan tarafın onayı değiştirir)
+  const iki = Api.demo || 'teslim_beyan_at' in x;
+  const teslimB = x.durum === 'onaylandi' && x.teslim_beyan_at, iadeB = x.durum === 'teslim_edildi' && x.iade_beyan_at;
+  const acik = !iki || x.baslangic <= Api.gunEkle(b, 1);
+  const gecikti = x.durum === 'teslim_edildi' && x.bitis < b && !iadeB;
+  const d = gecti ? 'gecti' : gecikti ? 'gecikti' : teslimB ? 'teslim_beyan' : iadeB ? 'iade_beyan' : x.durum;
   const btn = [];
   if (s === 'gelen' && x.durum === 'beklemede' && !gecti) btn.push(`<button class="btn" data-d="reddedildi" data-t="${x.id}">Reddet</button>`, `<button class="btn ana" data-d="onaylandi" data-t="${x.id}">Onayla</button>`);
   if (s === 'gelen' && x.durum === 'onaylandi') btn.push(`<button class="btn kirmizi" data-d="iptal" data-t="${x.id}">İptal et</button>`);
+  if (s === 'gelen' && x.durum === 'onaylandi' && iki && acik && !teslimB) btn.push(`<button class="btn ana" data-d="teslim_beyan" data-t="${x.id}">Ürünü teslim ettim</button>`);
   if (s === 'gelen' && x.durum === 'teslim_edildi') btn.push(`<button class="btn ana" data-d="tamamlandi" data-t="${x.id}">Ürünü geri aldım</button>`);
-  if (s === 'giden' && ['beklemede', 'onaylandi'].includes(x.durum)) btn.push(`<button class="btn kirmizi" data-d="iptal" data-t="${x.id}">İptal et</button>`);
-  if (s === 'giden' && x.durum === 'onaylandi') btn.push(`<button class="btn ana" data-d="teslim_edildi" data-t="${x.id}">Ürünü teslim aldım</button>`);
+  if (s === 'giden' && ['beklemede', 'onaylandi'].includes(x.durum) && !teslimB) btn.push(`<button class="btn kirmizi" data-d="iptal" data-t="${x.id}">İptal et</button>`);
+  if (s === 'giden' && x.durum === 'onaylandi' && acik) btn.push(`<button class="btn ana" data-d="teslim_edildi" data-t="${x.id}">Ürünü teslim aldım</button>`);
+  if (s === 'giden' && x.durum === 'teslim_edildi' && iki && !iadeB) btn.push(`<button class="btn ana" data-d="iade_beyan" data-t="${x.id}">Ürünü iade ettim</button>`);
   if (x.durum === 'tamamlandi' && karsi && !yazdim.includes(x.id)) btn.push(`<button class="btn ana" data-puan="${x.id}" data-hedef="${e(karsi.id)}">★ Değerlendir</button>`);
-  const kalan = x.durum === 'teslim_edildi' && !gecikti ? Api.gunSay(b, x.bitis) - 1 : null;
+  const kalan = x.durum === 'teslim_edildi' && !gecikti && !iadeB ? Api.gunSay(b, x.bitis) - 1 : null;
   const gecGun = gecikti ? Api.gunSay(x.bitis, b) - 1 : 0;
   let bilgi = '';
   if (x.durum === 'onaylandi') bilgi = s === 'gelen'
-    ? 'Ürünü teslim ederken kiracının uygulamada <b>“Ürünü teslim aldım”</b> düğmesine basmasını iste; bu, sözleşmedeki teslim kaydıdır.'
+    ? `Ürünü verirken birlikte kontrol edin. ${iki ? 'Sen <b>“Ürünü teslim ettim”</b>e bas, kiracı' : 'Kiracı'} da <b>“Ürünü teslim aldım”</b> desin; sözleşmedeki teslim kaydı kiracının onayıyla kesinleşir.`
     : 'Ürünü teslim alırken birlikte kontrol edin ve fotoğraflayın. Eksik veya kusur varsa önce mesajla bildir, sonra <b>“Ürünü teslim aldım”</b>a bas.';
+  if (x.durum === 'onaylandi' && !acik) bilgi = `Teslim düğmesi <b>${tarih(Api.gunEkle(x.baslangic, -1))}</b> günü açılır.`;
+  if (teslimB) bilgi = s === 'gelen'
+    ? '<b>Kiracının onayı bekleniyor.</b> Teslim ettiğini bildirdin; kiracı “Ürünü teslim aldım”a basınca kesinleşir.'
+    : '<b>İlan sahibi ürünü teslim ettiğini bildirdi.</b> Ürünü kontrol ettiysen “Ürünü teslim aldım”a bas. Almadıysan ilan sahibine yaz.';
+  if (iadeB) bilgi = s === 'gelen'
+    ? `<b>Kiracı ürünü iade ettiğini bildirdi.</b> Ürünü kontrol edip “Ürünü geri aldım”a bas. Almadıysan kiracıya yaz.${x.bitis < b ? ` <button class="link" data-gecikme="${x.id}">Almadım, ne yapmalıyım?</button>` : ''}`
+    : '<b>İlan sahibinin onayı bekleniyor.</b> İade ettiğini bildirdin; ilan sahibi “Ürünü geri aldım”a basınca kiralama tamamlanır.';
+  const kayit = [x.teslim_beyan_at && `Teslim ettim (ilan sahibi): ${tamSaat(x.teslim_beyan_at)}`, x.teslim_at && `Teslim aldım (kiracı): ${tamSaat(x.teslim_at)}`,
+    x.iade_beyan_at && `İade ettim (kiracı): ${tamSaat(x.iade_beyan_at)}`, x.iade_at && `Geri aldım (ilan sahibi): ${tamSaat(x.iade_at)}`].filter(Boolean);
   if (kalan === 0) bilgi = '<b>İade günü bugün.</b>';
   else if (kalan === 1) bilgi = '<b>İade günü yarın.</b>';
   if (gecikti) bilgi = `<b>İade ${gecGun} gün gecikti.</b> ${i ? `Sözleşmeye göre geciken her gün için ${para(gecikmeBedeli(i))} gecikme bedeli işler.` : ''} <button class="link" data-gecikme="${x.id}">${s === 'gelen' ? 'Ne yapmalıyım?' : 'Ayrıntılar'}</button>`;
@@ -768,13 +784,14 @@ function talepKart(x, s, i, karsi, yazdim) {
     ${tel ? `<a class="btn cizgi" href="tel:${e(tel.replace(/[^\d+]/g, ''))}">${ic(I.tel)}${e(tel)}</a>` : ''}
     ${x.notu ? `<div class="not">“${e(x.notu)}”</div>` : ''}
     ${bilgi ? `<div class="not ${gecikti ? 'uyari' : ''}">${bilgi}</div>` : ''}
-    ${x.sozlesme ? `<button class="sozlesme-btn" data-soz="${x.id}">${ic(I.belge)}<span><b>Kiralama sözleşmesi</b><small>No ${e(x.id.replace(/-/g, '').slice(0, 8).toUpperCase())}${x.teslim_at ? ' · teslim ' + saat(x.teslim_at) : ''}${x.iade_at ? ' · iade ' + saat(x.iade_at) : ''}</small></span></button>` : ''}
+    ${x.sozlesme ? `<button class="sozlesme-btn" data-soz="${x.id}">${ic(I.belge)}<span><b>Kiralama sözleşmesi</b><small>No ${e(x.id.replace(/-/g, '').slice(0, 8).toUpperCase())}</small></span></button>` : ''}
+    ${kayit.length ? `<p class="kucuk">${kayit.join('<br>')}</p>` : ''}
     ${btn.length ? `<div class="row">${btn.join('')}</div>` : ''}
   </div>`;
 }
 function talepIslem(t, d, i, kiraci, btn) {
   i = sartli(t, i);
-  const bitti = async () => { await Api.talepDurum(t.id, d); toast(DURUM[d]); rozetler(); ciz(); };
+  const bitti = async () => { await (d === 'teslim_beyan' || d === 'iade_beyan' ? Api.talepBeyan(t.id, d) : Api.talepDurum(t.id, d)); toast({teslim_beyan: 'Kiracıya bildirildi', iade_beyan: 'İlan sahibine bildirildi'}[d] || DURUM[d]); rozetler(); ciz(); };
   if (d === 'onaylandi') {
     if (i && i.urun_degeri == null) return onayla('Ürün değeri eksik', 'Sözleşme hazırlanabilmesi için önce ilanına ürün değerini eklemelisin.', 'İlanı düzenle', async () => git('ilanver', {id: i.id}));
     const s = ac(`<h2>Talebi onayla</h2>
@@ -797,6 +814,8 @@ function talepIslem(t, d, i, kiraci, btn) {
     };
     return;
   }
+  if (d === 'teslim_beyan') return onayla('Ürünü teslim ettin mi?', 'Ürünü kiracıya verdiğini bildiriyorsun. Kiracıya haber gider; teslim, kiracı “Ürünü teslim aldım” deyince kesinleşir. Ürünün o anki halini fotoğraflamayı unutma.', 'Evet, teslim ettim', bitti);
+  if (d === 'iade_beyan') return onayla('Ürünü iade ettin mi?', 'Ürünü ilan sahibine geri verdiğini bildiriyorsun. İlan sahibine haber gider; kiralama, o “Ürünü geri aldım” deyince tamamlanır. Ürünün o anki halini fotoğraflamayı unutma.', 'Evet, iade ettim', bitti);
   if (d === 'teslim_edildi') return onayla('Ürünü teslim aldın mı?', 'Ürünü çalışır, eksiksiz ve ilandaki durumda teslim aldığını onaylıyorsun (sözleşme madde 5.2). Eksik veya kusur varsa önce mesajla bildir. İade tarihi: ' + tarih(t.bitis) + '.', 'Evet, teslim aldım', bitti);
   if (d === 'tamamlandi') return onayla('Ürünü geri aldın mı?', 'Ürünün eksiksiz iade edildiğini onaylıyorsun; kiralama tamamlanır. Güvence bedelini (depozito) kiracıya iade etmeyi unutma. Bir hasar varsa onaylamadan önce kiracıya mesajla yazılı olarak bildir.', 'Evet, geri aldım', bitti);
   if (d === 'iptal') return onayla('Kiralama iptal edilsin mi?', t.durum === 'onaylandi' ? 'Onaylanmış kiralamayı iptal ediyorsun. Karşı tarafa mesajla nedenini bildir.' : 'Talebin geri çekilecek.', 'İptal et', bitti);

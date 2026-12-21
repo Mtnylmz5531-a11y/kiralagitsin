@@ -138,7 +138,9 @@ function demo() {
       t.sahip_onay = new Date().toISOString(); t.sozlesme = sozlesmeUret(t);
       D.talepler.forEach(x => { if (x.id !== t.id && x.ilan === t.ilan && x.durum === 'beklemede' && cakisir(x, t)) x.durum = 'reddedildi'; });
     }
+    else if (t.teslim_beyan_at && gec('kiraci', 'onaylandi', 'iptal')) throw new Error('İlan sahibi ürünü teslim ettiğini bildirdi. Ürünü almadıysan ona yaz; kiralamayı o iptal edebilir.');
     else if (gec('sahip', 'onaylandi', 'iptal') || gec('kiraci', ['beklemede', 'onaylandi'], 'iptal')) {}
+    else if (gec('kiraci', 'onaylandi', 'teslim_edildi') && t.baslangic > gunEkle(bugun(), 1)) throw new Error('Teslim en erken başlangıçtan bir gün önce kaydedilebilir');
     else if (gec('kiraci', 'onaylandi', 'teslim_edildi')) t.teslim_at = new Date().toISOString();
     else if (gec('sahip', 'teslim_edildi', 'tamamlandi')) t.iade_at = new Date().toISOString();
     else throw new Error('Bu durum değişikliğine izin yok');
@@ -291,8 +293,15 @@ function demo() {
       const me = sart(), t = D.talepler.find(x => x.id === id && (x.kiraci === me || x.sahip === me));
       if (!t) throw new Error('Talep bulunamadı');
       durumDegistir(t, durum, me); kaydet();
-      // Demo: örnek ilan sahibi, kiracı teslim aldıktan sonra iadeyi onaylar
-      if (durum === 'teslim_edildi' && t.sahip?.startsWith('u-')) gecikmeli(() => { if (t.durum === 'teslim_edildi') durumDegistir(t, 'tamamlandi', t.sahip); });
+    },
+    async talepBeyan(id, tur) {
+      const me = sart(), t = D.talepler.find(x => x.id === id), teslim = tur === 'teslim_beyan';
+      if (!t || t[teslim ? 'sahip' : 'kiraci'] !== me || t.durum !== (teslim ? 'onaylandi' : 'teslim_edildi')) throw new Error('Bu işleme izin yok');
+      if (teslim && t.baslangic > gunEkle(bugun(), 1)) throw new Error('Teslim en erken başlangıçtan bir gün önce kaydedilebilir');
+      t[tur + '_at'] ||= new Date().toISOString(); kaydet();
+      // Demo: örnek kişi karşı onayı verir
+      if (teslim && t.kiraci?.startsWith('u-')) gecikmeli(() => { if (t.durum === 'onaylandi') durumDegistir(t, 'teslim_edildi', t.kiraci); });
+      if (!teslim && t.sahip?.startsWith('u-')) gecikmeli(() => { if (t.durum === 'teslim_edildi') durumDegistir(t, 'tamamlandi', t.sahip); });
     },
     async mesajlar(ilan, karsi) {
       const me = sart();
@@ -501,6 +510,8 @@ function supa() {
     },
     async talepler() { sart(); const {data, error} = await sb.from('talepler').select('*').order('created_at', {ascending: false}).limit(300); hata(error); return data; },
     async talepDurum(id, durum) { const {error} = await sb.from('talepler').update({durum}).eq('id', id); hata(error); },
+    // Zamanı sunucu yazar (talep_denetle); gönderilen değer yalnızca işarettir
+    async talepBeyan(id, tur) { const {error} = await sb.from('talepler').update({[tur + '_at']: new Date().toISOString()}).eq('id', id); hata(error); },
     async mesajlar(ilan, karsi) {
       sart();
       if (!UUID.test(karsi || '') || !UUID.test(ilan || '')) return [];
