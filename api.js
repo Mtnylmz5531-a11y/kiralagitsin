@@ -238,7 +238,7 @@ function demo() {
     async ilan(id) { return D.ilanlar.find(i => i.id === id && (i.aktif || i.sahip === ben())) || null; },
     async adres(id) {
       const me = ben(), i = D.ilanlar.find(x => x.id === id);
-      const izin = i && (i.sahip === me || D.talepler.some(t => t.ilan === id && t.kiraci === me && ['onaylandi', 'teslim_edildi', 'tamamlandi'].includes(t.durum)));
+      const izin = i && (i.sahip === me || D.talepler.some(t => t.ilan === id && t.kiraci === me && AKTIF_KIRA.includes(t.durum)));
       if (!izin) return null;
       const a = D.ilan_adres[id];
       return typeof a === 'object' && a ? a : {acik_adres: a ?? '', telefon: ''};

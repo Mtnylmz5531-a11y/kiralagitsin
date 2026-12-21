@@ -115,9 +115,34 @@ async function rozetler() {
 }
 
 // ============================================================ yönlendirme
-function git(v, p = {}) { yigin.push({v, p}); ciz(); }
-function geri() { if (yigin.length > 1) { yigin.pop(); ciz(); } }
-function sekme(v) { yigin = [{v, p: {}}]; ciz(); }
+// Ekran değişirken yön: ileri sağdan, geri soldan kayar; sekmeler yumuşakça belirir
+let yon = '', donusY = 0, uiGeri = false;
+const TARIHCE = !NATIVE && window.top === window.self;
+let tarihNo = Date.now(); // ekran yığını baştan kurulunca değişir; eski geçmiş kayıtları karışmasın
+const tarihYaz = () => { if (TARIHCE) try { history.pushState({n: tarihNo, d: yigin.length}, ''); } catch {} };
+function yiginKur(y) { yigin = y; tarihNo++; }
+function git(v, p = {}) {
+  const u = yigin[yigin.length - 1];
+  if (u.v === v && JSON.stringify(u.p) === JSON.stringify(p)) return; // çift dokunuşta aynı ekran iki kez açılmasın
+  u.y = window.scrollY; yigin.push({v, p}); tarihYaz(); yon = 'ileri'; ciz();
+}
+function geriCiz(y = 'geri') { if (yigin.length < 2) return; yigin.pop(); donusY = yigin[yigin.length - 1].y || 0; yon = y; ciz(); }
+function geri() {
+  if (yigin.length < 2) return;
+  let h; try { h = history.state; } catch {}
+  if (TARIHCE && h?.n === tarihNo && h.d === yigin.length) { uiGeri = true; history.back(); } else geriCiz();
+}
+function sekme(v) {
+  if (yigin.length === 1 && yigin[0].v === v && v === 'kesfet' && window.scrollY > 0) return window.scrollTo({top: 0, behavior: 'smooth'});
+  yiginKur([{v, p: {}}]); yon = 'sekme'; ciz();
+}
+// Tarayıcının geri düğmesi ve iPhone'da kenardan kaydırma: önce açık pencereyi kapat, sonra bir önceki ekrana dön
+if (TARIHCE) window.addEventListener('popstate', ev => {
+  const ui = uiGeri; uiGeri = false;
+  if (yigin.length < 2 || (ev.state?.n === tarihNo && ev.state.d >= yigin.length)) return;
+  if (tam.open || belge.open || sheet.open) { [tam, belge, sheet].find(x => x.open).close(); return tarihYaz(); }
+  geriCiz(ui ? 'geri' : 'sekme');
+});
 const iskelet = () => `<div class="iskelet"><div class="sk bas"></div><div class="grid">${'<div><div class="sk kare"></div><div class="sk satir"></div><div class="sk satir kisa"></div></div>'.repeat(4)}</div></div>`;
 async function ciz() {
   clearInterval(zaman);
@@ -126,14 +151,17 @@ async function ciz() {
   const {v, p} = yigin[yigin.length - 1];
   const kok = yigin[0].v;
   document.querySelectorAll('#tabs button').forEach(b => b.dataset.tab === kok ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  V.dataset.yon = yon || 'yok'; yon = '';
+  const y = donusY; donusY = 0;
   V.innerHTML = iskelet();
   window.scrollTo(0, 0);
   const ok = canli();
-  try { await (G[v] || G.kesfet)(p); }
+  try { await (G[v] || G.kesfet)(p); if (y && ok()) window.scrollTo(0, y); }
   catch (err) {
     console.error(err);
     if (ok()) { V.innerHTML = ust('Kirala Gitsin') + `<div class="bos"><b>Bir sorun oluştu</b>${e(err.message)}<p><button class="btn" id="tekrar">Tekrar dene</button></p></div>`; $('#tekrar').onclick = ciz; }
   }
+  if (ok()) setTimeout(() => { if (ok()) V.dataset.yon = 'yok'; }, 350);
   try { window.claude?.hot?.snapshot?.(() => ({yigin, filtre})); } catch {}
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => sekme(b.dataset.tab));
@@ -428,7 +456,7 @@ function kiralaSayfa(i, dolu, adres) {
       const t = await Api.talepOlustur({ilan: i.id, baslangic: a, bitis: z, tutar: h.tutar, notu});
       // Büyük uygulamalardaki gibi talep, sohbete de düşsün
       Api.mesajGonder({ilan: i.id, alici: i.sahip, metin: `📅 Kiralama talebi: ${tarih(a)} – ${tarih(z)} (${h.g} gün · ${para(t?.tutar ?? h.tutar)})${notu ? '\n' + notu : ''}`}).catch(() => {});
-      kapat(); toast('Talebin gönderildi'); yigin = [{v: 'talepler', p: {sekme: 'giden'}}]; ciz();
+      kapat(); toast('Talebin gönderildi'); yiginKur([{v: 'talepler', p: {sekme: 'giden'}}]); yon = 'ileri'; ciz();
     }, s.querySelector('#kg'));
   };
 }
@@ -599,7 +627,7 @@ G.ilanver = async ({id} = {}) => {
       const atilan = ilk.filter(u => !fotolar.includes(u));
       if (atilan.length) Api.fotoSil(atilan);
       toast(i ? 'İlan güncellendi' : 'İlanın yayında!'); rozetler();
-      yigin = [{v: 'kesfet', p: {}}, {v: 'detay', p: {id: k.id}}]; ciz();
+      yiginKur([{v: 'kesfet', p: {}}, {v: 'detay', p: {id: k.id}}]); yon = 'ileri'; ciz();
     }, $('#kaydet'));
   };
   ayrilis = ayrilinca;
@@ -707,7 +735,11 @@ function karsiTel(x, s) {
 }
 // İlan metnine yazılan telefon numarasını yakala (05xx xxx xx xx, +90 5xx…)
 const telIceriyor = m => /(?<!\d)(?:\+?90|0)?[\s().-]*5\d{2}[\s().-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}(?!\d)/.test(m);
+// Kiracının talep anında kabul ettiği şartlar (ilan sonradan değişse de geçerli olan bunlar)
+const sartli = (x, i) => i && x?.sart ? {...i, depozito: x.sart.depozito, urun_degeri: x.sart.urun_degeri, marka: x.sart.marka ?? i.marka, durum: x.sart.durum ?? i.durum, sartGecikme: x.sart.gecikme} : i;
+const gecikmeBedeli = i => i.sartGecikme ?? S.gecikme(i);
 function talepKart(x, s, i, karsi, yazdim) {
+  i = sartli(x, i);
   const tel = karsiTel(x, s);
   const b = Api.bugun();
   const gecti = x.durum === 'beklemede' && x.baslangic < b;
@@ -728,7 +760,7 @@ function talepKart(x, s, i, karsi, yazdim) {
     : 'Ürünü teslim alırken birlikte kontrol edin ve fotoğraflayın. Eksik veya kusur varsa önce mesajla bildir, sonra <b>“Ürünü teslim aldım”</b>a bas.';
   if (kalan === 0) bilgi = '<b>İade günü bugün.</b>';
   else if (kalan === 1) bilgi = '<b>İade günü yarın.</b>';
-  if (gecikti) bilgi = `<b>İade ${gecGun} gün gecikti.</b> ${i ? `Sözleşmeye göre geciken her gün için ${para(S.gecikme(i))} gecikme bedeli işler.` : ''} <button class="link" data-gecikme="${x.id}">${s === 'gelen' ? 'Ne yapmalıyım?' : 'Ayrıntılar'}</button>`;
+  if (gecikti) bilgi = `<b>İade ${gecGun} gün gecikti.</b> ${i ? `Sözleşmeye göre geciken her gün için ${para(gecikmeBedeli(i))} gecikme bedeli işler.` : ''} <button class="link" data-gecikme="${x.id}">${s === 'gelen' ? 'Ne yapmalıyım?' : 'Ayrıntılar'}</button>`;
   return `<div class="talep ${gecikti ? 'kirmizi-cerceve' : ''}">
     <button class="satir" ${i ? `data-ilan="${e(x.ilan)}"` : ''} style="padding:0"><span class="mini">${i ? kapak(i) : ''}</span><div><b>${e(i?.baslik || 'İlan kaldırılmış')}</b><small>${tarih(x.baslangic)} – ${tarih(x.bitis)} · ${Api.gunSay(x.baslangic, x.bitis)} gün</small><small>${para(x.tutar)}${i && +i.depozito ? ' + depozito ' + para(i.depozito) : ''}</small></div><span class="durum d-${d}">${DURUM[d]}</span></button>
     <div class="kisi"><span class="avatar" style="width:36px;height:36px;font-size:15px">${basHarf(karsi?.ad)}</span><div><b>${e(karsi?.ad || 'Silinmiş kullanıcı')}</b><small>${s === 'gelen' ? 'Kiracı' : 'İlan sahibi'}</small></div>
@@ -741,6 +773,7 @@ function talepKart(x, s, i, karsi, yazdim) {
   </div>`;
 }
 function talepIslem(t, d, i, kiraci, btn) {
+  i = sartli(t, i);
   const bitti = async () => { await Api.talepDurum(t.id, d); toast(DURUM[d]); rozetler(); ciz(); };
   if (d === 'onaylandi') {
     if (i && i.urun_degeri == null) return onayla('Ürün değeri eksik', 'Sözleşme hazırlanabilmesi için önce ilanına ürün değerini eklemelisin.', 'İlanı düzenle', async () => git('ilanver', {id: i.id}));
@@ -770,7 +803,8 @@ function talepIslem(t, d, i, kiraci, btn) {
   dene(bitti, btn);
 }
 function gecikmeSayfa(t, i, s) {
-  const gecGun = Api.gunSay(t.bitis, Api.bugun()) - 1, gb = i ? S.gecikme(i) : null;
+  i = sartli(t, i);
+  const gecGun = Api.gunSay(t.bitis, Api.bugun()) - 1, gb = i ? gecikmeBedeli(i) : null;
   const ozet = `<div class="not uyari"><b>İade ${gecGun} gün gecikti.</b>${gb ? ` Biriken gecikme bedeli: ${para(Math.min(gb * gecGun, +i.urun_degeri || Infinity))} (${para(gb)} / gün, en fazla ürün değeri kadar).` : ''}</div>`;
   if (s === 'giden') {
     const x = ac(`<h2>İade gecikti</h2>${ozet}<p>Ürünü bir an önce ilan sahibine iade et. Sözleşmeye göre geciken her gün için gecikme bedeli işler; 7 gün içinde iade edilmeyen ürün için ürün değeri istenebilir ve yasal yollara başvurulabilir.</p>
@@ -1211,6 +1245,7 @@ function hedefeGit(h) {
   else if (h.git === 'destek') yigin = [{v: 'profil', p: {}}, {v: 'destek', p: {}}];
   else if (h.git === 'profil') yigin = h.yorumlar ? [{v: 'profil', p: {}}, {v: 'kullanici', p: {id: ME}}] : [{v: 'profil', p: {}}];
   else return;
+  tarihNo++;
   if (tam.open) tam.close(); if (belge.open) belge.close(); kapat();
   ciz(); rozetler();
 }
@@ -1290,6 +1325,8 @@ setInterval(() => { if (!document.hidden && ME) rozetler(); }, 30000);
 
 // ============================================================ başlat
 async function basla(d) {
+  // Site başka bir sayfanın içine gizlice yerleştirilemesin (tıklama tuzağı)
+  if (!NATIVE && window.top !== window.self && /(^|\.)(github\.io|kiralagitsin\.tr)$/.test(location.hostname)) { document.body.textContent = 'Kirala Gitsin bu sayfanın içinde açılamaz.'; return; }
   if (d?.yigin?.length) { yigin = d.yigin; filtre = {...filtre, ...(d.filtre || {})}; }
   try { await oturumYukle(); } catch (err) { console.error(err); }
   swKayit();
