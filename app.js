@@ -542,7 +542,7 @@ G.ilanver = async ({id} = {}) => {
       <small class="kucuk">En fazla 10 fotoğraf. İlk fotoğraf kapak olur. Ürünü farklı açılardan, aydınlık ortamda çek; kıyafetlerde üzerinde ya da askıda tam boy fotoğraf ekle.</small>
     </fieldset>
     <fieldset><legend>Ürün bilgileri</legend>
-      <label>İlan başlığı<input id="baslik" maxlength="80" required value="${e(d.baslik)}" placeholder="Ör. Sony A7 III fotoğraf makinesi"></label>
+      <label>İlan başlığı<input id="baslik" maxlength="80" required value="${e(d.baslik)}" placeholder="Ör. Aynasız fotoğraf makinesi"></label>
       <label>Kategori<select id="kategori" required><option value="">Seç</option>${KATEGORILER.map(k => `<option value="${k.id}" ${k.id === d.kategori ? 'selected' : ''}>${k.ad}</option>`).join('')}</select></label>
       <div class="iki" id="kiyafet" ${d.kategori === 'giyim' ? '' : 'hidden'}>
         <label>Kıyafet türü${sec('tur', KIYAFET.turler, o.tur)}</label>
