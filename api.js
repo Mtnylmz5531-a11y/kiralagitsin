@@ -5,6 +5,11 @@
 window.Api = (() => {
 const C = window.KIRAZ_CONFIG || {};
 const S = window.SOZLESME;
+// Başkalarına soyadın yalnızca baş harfi görünür: "Ayşe Kaya" → "Ayşe K."
+const kisaAd = ad => {
+  const p = String(ad || '').trim().split(/\s+/).filter(Boolean);
+  return p.length < 2 ? p.join('') : p.slice(0, -1).join(' ') + ' ' + [...p.at(-1)][0].toLocaleUpperCase('tr') + '.';
+};
 const SAYFA = 24;
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2));
 const isoGun = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -69,7 +74,7 @@ function demo() {
     ];
     const t = (i, sahip, baslik, kategori, gunluk, haftalik, aylik, depozito, deger, il, ilce, mahalle, marka, aciklama, gun, ozellikler = {}) => ({
       id: 'i-' + i, sahip, baslik, kategori, gunluk, haftalik, aylik, depozito, urun_degeri: deger, il, ilce, mahalle, marka, aciklama, ozellikler,
-      durum: 'cok-iyi', telefon: u.find(x => x.id === sahip).telefon, telefon_goster: true, fotolar: [], aktif: true,
+      durum: 'cok-iyi', telefon: '', telefon_goster: false, fotolar: [], aktif: true,
       created_at: new Date(Date.now() - gun * 864e5).toISOString()});
     const gecmis = (g) => isoGun(new Date(Date.now() - g * 864e5));
     return {
@@ -223,7 +228,7 @@ function demo() {
     },
     async profiller(ids) {
       return D.users.filter(u => ids.includes(u.id)).map(({id, ad, telefon, sehir, tc_kimlik, adres, created_at}) =>
-        id === ben() ? {id, ad, sehir, created_at, telefon, tc_kimlik, adres} : {id, ad, sehir, created_at});
+        id === ben() ? {id, ad, sehir, created_at, telefon, tc_kimlik, adres} : {id, ad: kisaAd(ad), sehir, created_at});
     },
     async profilGuncelle(p) {
       if (p.tc_kimlik && !S.tcGecerli(p.tc_kimlik)) throw new Error('T.C. kimlik numarası geçersiz');
@@ -240,7 +245,7 @@ function demo() {
     },
     async ilanKaydet(ilan, gizli) {
       const me = sart();
-      ilan = {...ilan, telefon: ilan.telefon_goster ? gizli.telefon : ''};
+      ilan = {...ilan, telefon: '', telefon_goster: false};
       let i = ilan.id && D.ilanlar.find(x => x.id === ilan.id);
       if (i) { if (i.sahip !== me) throw new Error('Yetkin yok'); const {id, sahip, created_at, ...alan} = ilan; Object.assign(i, alan); }
       else { i = {...ilan, id: uid(), sahip: me, aktif: true, created_at: new Date().toISOString()}; D.ilanlar.push(i); D.ilan_adres[i.id] = gizli; ornekTalep(i); }
@@ -427,7 +432,13 @@ function supa() {
     async profiller(ids) {
       ids = ids.filter(x => x && UUID.test(x));
       if (!ids.length) return [];
-      const {data, error} = await sb.from('profiles').select('id,ad,sehir,created_at').in('id', ids); hata(error);
+      let {data, error} = await sb.from('profiles').select('id,ad:gorunen_ad,sehir,created_at').in('id', ids);
+      // supabase/gizlilik-guncelleme.sql henüz çalıştırılmadıysa adı burada kısalt
+      if (error?.code === '42703') {
+        ({data, error} = await sb.from('profiles').select('id,ad,sehir,created_at').in('id', ids));
+        data = data?.map(p => ({...p, ad: kisaAd(p.ad)}));
+      }
+      hata(error);
       if (me && ids.includes(me)) { const {data: b} = await sb.rpc('benim_profilim'); if (b?.[0]) return data.map(p => p.id === me ? b[0] : p); }
       return data;
     },
@@ -460,7 +471,7 @@ function supa() {
     async ilanKaydet(ilan, gizli) {
       sart();
       const {id, sahip, created_at, gunluk_esdeger, ...alan} = ilan;
-      alan.telefon = alan.telefon_goster ? gizli.telefon : '';
+      alan.telefon = ''; alan.telefon_goster = false; // numara yalnızca ilan_adres'te durur
       let sonuc;
       if (id) { const {data, error} = await sb.from('ilanlar').update(alan).eq('id', id).select().single(); hata(error); sonuc = data; }
       else { const {data, error} = await sb.from('ilanlar').insert({...alan, sahip: me}).select().single(); hata(error); sonuc = data; }

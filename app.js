@@ -260,7 +260,7 @@ G.detay = async ({id}) => {
   if (!ok()) return;
   const benim = i.sahip === ME;
   const fotolar = i.fotolar?.length ? i.fotolar : [null];
-  const tel = i.ornek ? '' : (i.telefon_goster && i.telefon) || (!benim && adres?.telefon) || '';
+  const tel = i.ornek || benim ? '' : adres?.telefon || ''; // adres yalnızca onaylanan kiracıya gelir
   const c = kat(i.kategori), o = i.ozellikler || {};
   V.innerHTML = `
   <div class="galeri">
@@ -290,7 +290,7 @@ G.detay = async ({id}) => {
     </dl>
     ${i.aciklama ? `<div><h2 style="margin-bottom:6px">Açıklama</h2><p class="aciklama">${e(i.aciklama)}</p></div>` : ''}
     ${dolu.length ? `<div class="not"><b>Dolu tarihler:</b> ${dolu.map(d => `${tarih(d.baslangic)} – ${tarih(d.bitis)}`).join(', ')}</div>` : ''}
-    ${adres ? `<div class="not"><b>Açık adres${benim ? ' (yalnızca onaylanan kiracılar görür)' : ''}:</b><br>${e(adres.acik_adres || 'Girilmemiş')}${benim ? `<br><b>Telefon:</b> ${e(adres.telefon)}${i.telefon_goster ? ' (ilanda görünüyor)' : ' (yalnızca onaylanan kiracılar görür)'}` : ''}</div>` : !benim ? '<div class="not">Açık adres' + (i.telefon_goster ? '' : ' ve telefon') + ', kiralama talebin onaylandığında burada görünür.</div>' : ''}
+    ${adres ? `<div class="not"><b>Açık adres${benim ? ' (yalnızca onaylanan kiracılar görür)' : ''}:</b><br>${e(adres.acik_adres || 'Girilmemiş')}${benim ? `<br><b>Telefon:</b> ${e(adres.telefon)} (yalnızca onaylanan kiracılar görür)` : ''}</div>` : !benim ? '<div class="not">Açık adres ve telefon, kiralama talebin onaylandığında burada görünür.</div>' : ''}
     <div class="guven">${ic(I.kalkan)}<div><b>Sözleşmeli kiralama</b>Talep onaylanınca iki tarafın kimlik bilgileriyle bir kiralama sözleşmesi oluşur. Teslim ve iade uygulamada kayıt altına alınır. <button class="link" id="dOnizle">Sözleşmeyi önizle</button></div></div>
     ${benim && i.kaldirildi ? `<div class="not uyari"><b>Bu ilan kurallara aykırı bulunduğu için kaldırıldı.</b>${i.kaldirma_nedeni ? `<br>Neden: ${e(i.kaldirma_nedeni)}` : ''}<br>Yanlışlık olduğunu düşünüyorsan Profil → Bize yaz bölümünden bildir.</div>` : ''}
     ${benim && i.urun_degeri == null ? '<div class="not uyari"><b>Ürün değeri eksik.</b> Kiralama talebi alabilmek için ilanı düzenleyip ürün değerini gir.</div>' : ''}
@@ -536,8 +536,7 @@ G.ilanver = async ({id} = {}) => {
       <label>Açık adres <small>(teslim adresi; yalnızca talebi onaylanan kiracı görür ve sözleşmeye yazılır)</small><textarea id="acik" maxlength="300" style="min-height:80px">${e(gizli.acik_adres)}</textarea></label>
     </fieldset>
     <fieldset><legend>İletişim</legend>
-      <label>Telefon<input id="telefon" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required value="${e(gizli.telefon || d.telefon)}" placeholder="05xx xxx xx xx"></label>
-      <label class="sw"><span>Telefonumu ilanda göster <small style="display:block;color:var(--soft);font-weight:500">Kapalıysa yalnızca talebini onayladığın kiracı görür</small></span><input type="checkbox" id="telGoster" ${d.telefon_goster ? 'checked' : ''}></label>
+      <label>Telefon <small>(ilanda görünmez; yalnızca talebini onayladığın kiracı görür)</small><input id="telefon" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required value="${e(gizli.telefon || d.telefon)}" placeholder="05xx xxx xx xx"></label>
     </fieldset>
     <p class="hata" id="hata" role="alert"></p>
     <button class="btn ana" id="kaydet">${i ? 'Değişiklikleri kaydet' : 'İlanı yayınla'}</button>
@@ -579,7 +578,7 @@ G.ilanver = async ({id} = {}) => {
       urun_degeri: sayi('urun_degeri'),
       ozellikler: giyim ? {tur: $('#tur').value, beden: $('#beden').value, cinsiyet: $('#cinsiyet').value} : {},
       il: $('#ilS').value, ilce: $('#ilce').value.trim(), mahalle: $('#mahalle').value.trim(),
-      telefon: $('#telefon').value.trim(), telefon_goster: $('#telGoster').checked, fotolar,
+      telefon: $('#telefon').value.trim(), telefon_goster: false, fotolar,
     };
     if (yuklenen) return h('Fotoğraflar yükleniyor, biraz bekle.');
     if (!fotolar.length) return h('En az bir fotoğraf ekle.');
@@ -679,7 +678,7 @@ G.sohbet = async ({ilan, karsi}) => {
 // ---------- TALEPLER
 const DURUM = {beklemede: 'Onay bekliyor', onaylandi: 'Onaylandı', teslim_edildi: 'Kiracıda', reddedildi: 'Reddedildi', iptal: 'İptal edildi', tamamlandi: 'Tamamlandı', gecti: 'Süresi geçti', gecikti: 'İade gecikti'};
 G.talepler = async ({sekme: s = 'gelen'} = {}) => {
-  if (!ME) return girisGerek('Talepler');
+  if (!ME) return girisGerek('Kiralamalar');
   const ok = canli();
   const t = await Api.talepler();
   const [{liste: ilanlar}, kisiler, yazdim] = await Promise.all([Api.ilanlar({idler: [...new Set(t.map(x => x.ilan).filter(Boolean))]}), Api.profiller([...new Set(t.flatMap(x => [x.kiraci, x.sahip]).filter(Boolean))]), Api.yazdiklarim()]);

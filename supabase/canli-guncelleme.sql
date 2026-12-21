@@ -21,6 +21,14 @@ alter table public.profiles add column if not exists adres text not null default
 alter table public.profiles add column if not exists askida boolean not null default false;
 alter table public.profiles add column if not exists askida_neden text not null default '';
 
+-- Başkalarına görünen ad: soyadın yalnızca baş harfi ("Ayşe K.")
+create or replace function public.kisa_ad(p text) returns text
+language sql immutable as $$
+  select case when btrim(coalesce(p, '')) !~ '\s' then btrim(coalesce(p, ''))
+    else regexp_replace(btrim(p), '\s+\S+$', '') || ' ' || upper(translate(left(regexp_replace(btrim(p), '^.*\s', ''), 1), 'iı', 'İI')) || '.' end;
+$$;
+alter table public.profiles add column if not exists gorunen_ad text generated always as (public.kisa_ad(ad)) stored;
+
 -- ---------- YÖNETİCİLER (şikâyetleri inceleyenler). Yalnızca SQL Editor'den eklenir:
 --   insert into public.yoneticiler (kullanici) values ('<kullanıcı id>');
 create table if not exists public.yoneticiler (
@@ -153,6 +161,17 @@ create table if not exists public.ilan_adres (
   telefon text not null default ''
 );
 alter table public.ilan_adres add column if not exists telefon text not null default '';
+-- Telefon ilanda hiçbir zaman herkese açık olmaz
+insert into public.ilan_adres (ilan, telefon)
+  select id, telefon from public.ilanlar where telefon <> ''
+  on conflict (ilan) do update set telefon = excluded.telefon where ilan_adres.telefon = '';
+create or replace function public.ilan_telefon_gizle() returns trigger
+language plpgsql set search_path = public as $$
+begin new.telefon := ''; new.telefon_goster := false; return new; end $$;
+drop trigger if exists ilan_telefon_gizle on public.ilanlar;
+create trigger ilan_telefon_gizle before insert or update on public.ilanlar
+  for each row execute function public.ilan_telefon_gizle();
+update public.ilanlar set telefon = '', telefon_goster = false where telefon <> '' or telefon_goster;
 
 -- ---------- KİRALAMA TALEPLERİ
 create table if not exists public.talepler (
@@ -510,7 +529,7 @@ drop policy if exists "profil oku" on public.profiles;
 create policy "profil oku" on public.profiles for select using (true);
 -- Telefon numarası herkese açık olmasın: yalnızca ad ve il okunabilir, kendi profilini RPC ile alırsın.
 revoke select on public.profiles from anon, authenticated;
-grant select (id, ad, sehir, created_at) on public.profiles to anon, authenticated;
+grant select (id, gorunen_ad, sehir, created_at) on public.profiles to anon, authenticated;
 create or replace function public.benim_profilim() returns setof public.profiles
 language sql security definer set search_path = public stable as $$
   select * from profiles where id = auth.uid();
@@ -746,7 +765,7 @@ language plpgsql security definer set search_path = public as $$
 declare ad text;
 begin
   if new.metin like '📅%' then return null; end if;  -- talep mesajı: talep bildirimi zaten gidiyor
-  select p.ad into ad from profiles p where p.id = new.gonderen;
+  select p.gorunen_ad into ad from profiles p where p.id = new.gonderen;
   perform bildirim_ekle(new.alici, coalesce(nullif(ad, ''), 'Yeni mesaj'), new.metin,
     jsonb_build_object('git', 'sohbet', 'ilan', new.ilan, 'karsi', new.gonderen));
   return null;
@@ -763,7 +782,7 @@ begin
   baslik := '“' || coalesce(baslik, 'İlan') || '”';
   tarih := to_char(new.baslangic, 'DD.MM.YYYY') || ' – ' || to_char(new.bitis, 'DD.MM.YYYY');
   if tg_op = 'INSERT' then
-    select p.ad into kiraci_ad from profiles p where p.id = new.kiraci;
+    select p.gorunen_ad into kiraci_ad from profiles p where p.id = new.kiraci;
     perform bildirim_ekle(new.sahip, 'Yeni kiralama talebi',
       coalesce(nullif(kiraci_ad, ''), 'Bir kullanıcı') || ', ' || baslik || ' için ' || tarih || ' kiralamak istiyor.',
       jsonb_build_object('git', 'talepler', 'sekme', 'gelen'));
