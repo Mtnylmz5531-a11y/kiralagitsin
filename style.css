@@ -325,3 +325,4 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .btn:active:not(:disabled),.chip:active,.ib:active{transform:scale(.96)}
 #tabs button:active svg{transform:scale(.9)}#tabs svg{transition:transform .12s ease-out}
 html,body{overscroll-behavior-x:none}
+.kart .kirada{position:absolute;top:0;left:0;width:100%;aspect-ratio:1;border-radius:16px;background:#1b1b1f73;color:#fff;display:grid;place-items:center;font-size:18px;font-weight:800;pointer-events:none}

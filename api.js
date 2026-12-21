@@ -336,6 +336,7 @@ function demo() {
       kaydet();
     },
     async ilanDegerlendirmeleri(ilan) { return D.degerlendirmeler.filter(d => d.ilan === ilan && d.rol === 'kiraci').sort((a, b) => b.created_at.localeCompare(a.created_at)); },
+    async kiradakiler(idler) { const b = bugun(); return Object.fromEntries(D.talepler.filter(t => idler.includes(t.ilan) && (t.durum === 'teslim_edildi' || (t.durum === 'onaylandi' && t.baslangic <= b && t.bitis >= b))).map(t => [t.ilan, t.bitis])); },
     async ilanPuanlari(idler) {
       const r = {};
       for (const d of D.degerlendirmeler) if (d.rol === 'kiraci' && idler.includes(d.ilan)) { const x = r[d.ilan] ||= {t: 0, sayi: 0}; x.t += d.urun_puan || d.puan; x.sayi++; }
@@ -551,6 +552,7 @@ function supa() {
       if (!UUID.test(ilan || '')) return [];
       const {data, error} = await sb.from('degerlendirmeler').select('*').eq('ilan', ilan).eq('rol', 'kiraci').order('created_at', {ascending: false}).limit(100); hata(error); return data;
     },
+    async kiradakiler(idler) { if (!idler.length) return {}; const {data, error} = await sb.rpc('kiradakiler', {p_idler: idler}); hata(error); return Object.fromEntries(data.map(x => [x.ilan, x.bitis])); },
     async ilanPuanlari(idler) {
       const ids = [...new Set(idler)].filter(x => UUID.test(x)); if (!ids.length) return {};
       const {data} = await sb.from('ilan_puanlari').select('*').in('ilan', ids);

@@ -78,7 +78,14 @@ function galeriAc(fotolar, k) {
 let ME = null, PROFIL = null, FAV = new Set(), ENGEL = new Set(), HESAP = {};
 const PUAN = {}; // ilan id -> {ort, sayi}
 const YORUM = new Map(); // 'talep|yazan' -> değerlendirme
-async function puanYukle(liste) { try { Object.assign(PUAN, await Api.ilanPuanlari(liste.map(i => i.id))); } catch {} }
+const KIRADA = {}; // ilan id -> kiranın bitiş günü
+async function puanYukle(liste) {
+  const idler = liste.map(i => i.id);
+  await Promise.all([
+    Api.ilanPuanlari(idler).then(r => Object.assign(PUAN, r)).catch(() => {}),
+    Api.kiradakiler(idler).then(r => { idler.forEach(k => delete KIRADA[k]); Object.assign(KIRADA, r); }).catch(() => {}),
+  ]);
+}
 let yigin = [{v: 'kesfet', p: {}}];
 let filtre = {q: '', kategori: '', il: '', sirala: 'yeni', tur: '', beden: '', cinsiyet: ''};
 let zaman = null;
@@ -250,6 +257,7 @@ function kart(i) {
     ${i.sahip !== ME ? `<button class="fav ${FAV.has(i.id) ? 'on' : ''}" data-fav="${e(i.id)}" aria-label="${FAV.has(i.id) ? 'Favorilerden çıkar' : 'Favorilere ekle'}">${ic(I.kalp)}</button>` : ''}
     ${i.ornek ? '<span class="ornek-rozet">Örnek ilan</span>' : ''}
     ${i.aktif ? (i.kategori === 'giyim' && o.beden ? `<span class="beden">${e(o.beden)}</span>` : '') : `<span class="pasif">${i.kaldirildi ? 'Kaldırıldı' : 'Yayında değil'}</span>`}
+    ${KIRADA[i.id] && i.aktif ? '<span class="kirada">Kiralandı</span>' : ''}
     <b>${e(i.baslik)}</b><span class="fiyat">${enUcuz(i)}</span><small>${e(i.ilce)}, ${e(i.il)}${PUAN[i.id] ? ` · <span class="kpuan">★ ${PUAN[i.id].ort.toLocaleString('tr-TR')} (${PUAN[i.id].sayi})</span>` : ''}</small></div>`;
 }
 V.addEventListener('click', ev => {
@@ -287,7 +295,7 @@ G.detay = async ({id}) => {
   const [[sahip], adres, dolu, yorumlar, ilanYorum] = await Promise.all([Api.profiller([i.sahip]), ME ? Api.adres(i.id) : null, Api.dolu(i.id), Api.degerlendirmeler(i.sahip), Api.ilanDegerlendirmeleri(i.id)]);
   const yAd = await yorumAdlari(ilanYorum);
   if (!ok()) return;
-  const benim = i.sahip === ME;
+  const benim = i.sahip === ME, b0 = Api.bugun(), kirada = dolu.find(d => d.baslangic <= b0 && d.bitis >= b0);
   const fotolar = i.fotolar?.length ? i.fotolar : [null];
   const tel = i.ornek || benim ? '' : adres?.telefon || ''; // adres yalnızca onaylanan kiracıya gelir
   const c = kat(i.kategori), o = i.ozellikler || {};
@@ -318,6 +326,7 @@ G.detay = async ({id}) => {
       <dt>Ürün durumu</dt><dd>${e(durumAd(i.durum))}</dd>
     </dl>
     ${i.aciklama ? `<div><h2 style="margin-bottom:6px">Açıklama</h2><p class="aciklama">${e(i.aciklama)}</p></div>` : ''}
+    ${kirada && !benim ? `<div class="not"><b>Bu ürün şu an kirada (${tarih(kirada.bitis)} gününe kadar).</b> Boş olan sonraki tarihler için talep gönderebilirsin.</div>` : ''}
     ${dolu.length ? `<div class="not"><b>Dolu tarihler:</b> ${dolu.map(d => `${tarih(d.baslangic)} – ${tarih(d.bitis)}`).join(', ')}</div>` : ''}
     ${adres ? `<div class="not"><b>Açık adres${benim ? ' (yalnızca onaylanan kiracılar görür)' : ''}:</b><br>${e(adres.acik_adres || 'Girilmemiş')}${benim ? `<br><b>Telefon:</b> ${e(adres.telefon)} (yalnızca onaylanan kiracılar görür)` : ''}</div>` : !benim ? '<div class="not">Açık adres ve telefon, kiralama talebin onaylandığında burada görünür.</div>' : ''}
     <div class="guven">${ic(I.kalkan)}<div><b>Sözleşmeli kiralama</b>Talep onaylanınca iki tarafın kimlik bilgileriyle bir kiralama sözleşmesi oluşur. Teslim ve iade uygulamada kayıt altına alınır. <button class="link" id="dOnizle">Sözleşmeyi önizle</button></div></div>

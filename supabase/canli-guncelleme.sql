@@ -486,6 +486,17 @@ create trigger talep_sonra after update on public.talepler
   for each row execute function public.talep_sonra();
 
 -- İlanın dolu günleri (kimin kiraladığını göstermeden)
+-- Şu an kirada olan ilanlar (ana ekrandaki "Kiralandı" etiketi; kimin kiraladığı gösterilmez)
+create or replace function public.kiradakiler(p_idler uuid[])
+returns table (ilan uuid, bitis date)
+language sql security definer set search_path = public stable as $$
+  select t.ilan, max(t.bitis) from talepler t
+   where t.ilan = any(p_idler[1:200]) and (t.durum = 'teslim_edildi'
+      or (t.durum = 'onaylandi' and (now() at time zone 'Europe/Istanbul')::date between t.baslangic and t.bitis))
+   group by t.ilan;
+$$;
+
+-- Dolu günler
 create or replace function public.dolu_tarihler(p_ilan uuid)
 returns table (baslangic date, bitis date)
 language sql security definer set search_path = public stable as $$
@@ -1212,7 +1223,7 @@ begin
              and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')  -- eklenti fonksiyonlarına dokunma
   loop
     execute format('revoke execute on function %s from public, anon', f.imza);
-    if f.proname in ('dolu_tarihler', 'destek_gonder', 'yonetici_mi') then
+    if f.proname in ('dolu_tarihler', 'kiradakiler', 'destek_gonder', 'yonetici_mi') then
       execute format('grant execute on function %s to anon', f.imza);
     end if;
   end loop;

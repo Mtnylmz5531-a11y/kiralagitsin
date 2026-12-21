@@ -184,5 +184,16 @@ begin
   end loop;
   return n;
 end $$;
+-- Şu an kirada olan ilanlar (ana ekrandaki "Kiralandı" etiketi; kimin kiraladığı gösterilmez)
+create or replace function public.kiradakiler(p_idler uuid[])
+returns table (ilan uuid, bitis date)
+language sql security definer set search_path = public stable as $$
+  select t.ilan, max(t.bitis) from talepler t
+   where t.ilan = any(p_idler[1:200]) and (t.durum = 'teslim_edildi'
+      or (t.durum = 'onaylandi' and (now() at time zone 'Europe/Istanbul')::date between t.baslangic and t.bitis))
+   group by t.ilan;
+$$;
+revoke execute on function public.kiradakiler(uuid[]) from public;
+grant execute on function public.kiradakiler(uuid[]) to anon, authenticated;
 
-select 'Teslim ve iade onayı hazır' as sonuc;
+select 'Hazır: iki taraflı onay ve Kiralandı etiketi' as sonuc;
