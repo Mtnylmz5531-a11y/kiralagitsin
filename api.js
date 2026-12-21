@@ -80,12 +80,12 @@ function demo() {
     return {
       users: u, oturum: null, sifre: {},
       ilanlar: [
-        t(1, 'u-ayse', 'Sony A7 III fotoğraf makinesi + 28-70 lens', 'kamera', 450, 2400, 7500, 5000, 45000, 'İstanbul', 'Kadıköy', 'Moda', 'Sony A7 III', 'İki batarya, şarj aleti ve 64 GB kart dahil. Düğün ve seyahat çekimleri için ideal. Kutusuyla teslim edilir.', 1),
-        t(2, 'u-zeynep', 'Kırmızı saten abiye elbise', 'giyim', 400, null, null, 1000, 6000, 'İzmir', 'Bornova', 'Kazımdirik', 'Koton Atelier', 'Bir kez giyildi, kuru temizlemesi yapılmış halde teslim. Boy 165-172 cm için uygun.', 2, {tur: 'Abiye', beden: '38', cinsiyet: 'Kadın'}),
-        t(3, 'u-mehmet', 'Bosch darbeli matkap seti', 'alet', 120, 600, 1500, 500, 4500, 'Ankara', 'Çankaya', 'Bahçelievler', 'Bosch PSB 1800', 'Uç seti ve çantasıyla birlikte. Ev tadilatı için birebir.', 3),
+        t(1, 'u-ayse', 'Aynasız fotoğraf makinesi + 28-70 mm lens', 'kamera', 450, 2400, 7500, 5000, 45000, 'İstanbul', 'Kadıköy', 'Moda', '', 'İki batarya, şarj aleti ve 64 GB kart dahil. Düğün ve seyahat çekimleri için ideal. Kutusuyla teslim edilir.', 1),
+        t(2, 'u-zeynep', 'Kırmızı saten abiye elbise', 'giyim', 400, null, null, 1000, 6000, 'İzmir', 'Bornova', 'Kazımdirik', '', 'Bir kez giyildi, kuru temizlemesi yapılmış halde teslim. Boy 165-172 cm için uygun.', 2, {tur: 'Abiye', beden: '38', cinsiyet: 'Kadın'}),
+        t(3, 'u-mehmet', 'Darbeli matkap seti', 'alet', 120, 600, 1500, 500, 4500, 'Ankara', 'Çankaya', 'Bahçelievler', '', 'Uç seti ve çantasıyla birlikte. Ev tadilatı için birebir.', 3),
         t(4, 'u-ayse', 'Lacivert damatlık takım (ceket + pantolon + yelek)', 'giyim', 650, 3000, null, 1500, 12000, 'İstanbul', 'Beşiktaş', 'Levent', 'Kiğılı', 'Slim fit. Papyon ve kol düğmesi dahil. Söz, nişan ve düğün için.', 4, {tur: 'Damatlık', beden: '50', cinsiyet: 'Erkek'}),
         t(5, 'u-zeynep', '4 kişilik kamp çadırı ve 2 uyku tulumu', 'kamp', 200, 1000, 2800, 750, 8000, 'İzmir', 'Karşıyaka', 'Bostanlı', 'Quechua', 'Su geçirmez, 2 dakikada kurulan çadır. Tulumlar 0 °C konfor.', 5),
-        t(6, 'u-ayse', 'PlayStation 5 + 2 kol + 3 oyun', 'oyun', 300, 1500, 4500, 3000, 25000, 'İstanbul', 'Beşiktaş', 'Levent', 'Sony PS5', 'Hafta sonu misafirleriniz için. Oyunlar: futbol, yarış, macera.', 6),
+        t(6, 'u-ayse', 'Oyun konsolu + 2 kol + 3 oyun', 'oyun', 300, 1500, 4500, 3000, 25000, 'İstanbul', 'Beşiktaş', 'Levent', '', 'Hafta sonu misafirleriniz için. Oyunlar: futbol, yarış, macera.', 6),
         t(7, 'u-zeynep', 'Kına gecesi bindallı (işlemeli)', 'giyim', 350, 1500, null, 800, 9000, 'İzmir', 'Konak', 'Alsancak', '', 'Bordo kadife, el işlemesi. Duvak ve kemer dahil.', 7, {tur: 'Kına kıyafeti / bindallı', beden: '36', cinsiyet: 'Kadın'}),
         t(8, 'u-mehmet', 'Elektrikli scooter', 'ulasim', 250, 1300, 3800, 2000, 18000, 'Ankara', 'Yenimahalle', 'Batıkent', 'Xiaomi 4 Pro', '45 km menzil, kask dahil.', 8),
         t(9, 'u-ayse', 'Bebek arabası (travel sistem)', 'bebek', 100, 500, 1400, 800, 9500, 'İstanbul', 'Ataşehir', 'Atatürk', 'Chicco', 'Ana kucağı ve oto koltuğu dahil. Seyahatte yanınıza almanıza gerek yok.', 9),
