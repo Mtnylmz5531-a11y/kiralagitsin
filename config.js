@@ -5,6 +5,7 @@ window.KIRAZ_CONFIG = {
   SUPABASE_URL: 'https://djobtgboravpiyglgzqj.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_Or7y5QGtODkW0QW1WOb0sQ_8GBgdbtP',
   DESTEK_EPOSTA: '',   // isteğe bağlı destek e-postası; boşsa uygulamadaki ve web'deki destek formu kullanılır
+  VERI_SORUMLUSU: '',   // gizlilik metninde görünen ad soyad (KVKK m. 10 gereği zorunlu, yayından önce doldur)
   BILDIRIM_FONKSIYON: 'dynamic-endpoint', // Supabase'deki bildirim Edge Function'ının adresindeki adı
   ANDROID_BILDIRIM: false, // Firebase kurulup android/app/google-services.json eklenince true yap
   WEB_ADRESI: 'https://kiralagitsin.tr/', // web sayfalarının (destek, gizlilik) adresi, / ile biter

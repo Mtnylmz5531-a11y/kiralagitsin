@@ -1136,7 +1136,8 @@ G.giris = async ({mod = 'giris'} = {}) => {
       <label>İl<select id="sehir" required><option value="">Seç</option>${ILLER.map(x => `<option>${x}</option>`).join('')}</select></label></div>
       <label>Şifre <small>(en az 8 karakter)</small><input id="sf" type="password" autocomplete="new-password" minlength="8" required></label>
       <label class="onay"><input type="checkbox" id="yas"><span>18 yaşından büyüğüm.</span></label>
-      <label class="onay"><input type="checkbox" id="kabul"><span><button type="button" class="link" data-metin="sartlar">Kullanım Şartları</button>'nı ve <button type="button" class="link" data-metin="gizlilik">Gizlilik Politikası ve KVKK Aydınlatma Metni</button>'ni okudum, kabul ediyorum. Uygunsuz içerik ve kötüye kullanıma tolerans gösterilmediğini biliyorum.</span></label>
+      <label class="onay"><input type="checkbox" id="kabul"><span><button type="button" class="link" data-metin="sartlar">Kullanım Şartları</button>'nı okudum, kabul ediyorum. Uygunsuz içerik ve kötüye kullanıma tolerans gösterilmediğini biliyorum.</span></label>
+      <p class="kucuk">Kişisel verilerinin nasıl işlendiğini <button type="button" class="link" data-metin="gizlilik">Gizlilik Politikası ve KVKK Aydınlatma Metni</button>'nde öğrenebilirsin.</p>
       <p class="hata" id="h" role="alert"></p>
       <button class="btn ana" id="kb">Hesap oluştur</button></form>`}`;
   V.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { yigin[yigin.length - 1].p = {mod: b.dataset.m}; ciz(); });
@@ -1178,7 +1179,7 @@ G.giris = async ({mod = 'giris'} = {}) => {
 
 // ---------- METİNLER (şartlar, gizlilik, destek)
 function metinSayfa(tur) {
-  const s = ac(metinHtml(tur, {eposta: C.DESTEK_EPOSTA, web: C.WEB_ADRESI, e}) + '<button class="btn ana" id="tamam">Kapat</button>');
+  const s = ac(metinHtml(tur, {eposta: C.DESTEK_EPOSTA, sorumlu: C.VERI_SORUMLUSU, web: C.WEB_ADRESI, e}) + '<button class="btn ana" id="tamam">Kapat</button>');
   s.querySelector('#tamam').onclick = kapat;
 }
 
