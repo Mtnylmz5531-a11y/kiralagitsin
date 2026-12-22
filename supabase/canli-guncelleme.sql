@@ -1,3 +1,4 @@
+-- ESKİ DOSYA – YENİDEN ÇALIŞTIRMAYIN: T.C. kimlik numarası alanını veya kuralını geri getirir. Güncel şema: schema.sql
 -- Kirala Gitsin – canlı veritabanı güncellemesi (örnek ilanlar, değerlendirmeler, yönetim, destek, güvenlik)
 -- Supabase → SQL Editor'e tamamını yapıştır ve Run'a bas. Birden çok kez çalıştırmak zararsızdır; mevcut veriler korunur.
 

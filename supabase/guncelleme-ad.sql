@@ -1,3 +1,4 @@
+-- ESKİ DOSYA – YENİDEN ÇALIŞTIRMAYIN: T.C. kimlik numarası alanını veya kuralını geri getirir. Güncel şema: schema.sql
 -- Kirala Gitsin: sözleşme şablonundaki uygulama adını günceller (2026-12-2). Supabase SQL Editor'de çalıştır.
 -- SABLON BASLA (bu bölümü elle değiştirmeyin: node tools/sablon.js www/sozlesme.js'den üretir)
 create or replace function public.sozlesme_surumu() returns text language sql immutable as $sablon$ select '2026-12-2'::text $sablon$;

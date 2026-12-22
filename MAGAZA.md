@@ -20,7 +20,7 @@ NASIL ÇALIŞIR?
 • İlan ver: 10 fotoğrafa kadar ekle, kategori seç, günlük, haftalık ya da aylık fiyatını belirle.
 • Kıyafetler için tür, beden ve kimin için olduğunu yaz; aranırken bu filtrelerle bulunsun.
 • Kiracı tarihleri seçip talep gönderir, sen onaylarsın.
-• Onayla birlikte iki tarafın kimlik bilgileriyle kiralama sözleşmesi oluşur.
+• Onayla birlikte iki tarafın ad, adres ve telefon bilgileriyle kiralama sözleşmesi oluşur.
 • Teslim ve iade uygulamada kayıt altına alınır.
 
 GÜVENLİ KİRALAMA
@@ -65,4 +65,4 @@ Test hesabı: (oluşturup buraya yaz) e-posta / şifre
 Kirala Gitsin, kişiler arası eşya ve kıyafet kiralama platformudur. Ödeme uygulama dışında taraflar arasında yapılır; uygulama içi satın alma yoktur (fiziksel ürün kiralaması, 3.1.3(e)).
 Kullanıcı içeriği için: şikâyet (ilan, kullanıcı, değerlendirme), engelleme, kullanım şartları onayı ve yönetici ekranı vardır; şikâyetler 24 saat içinde incelenir.
 Hesap silme: Profil → Hesabımı sil.
-Kiralama talebi denemek için T.C. kimlik numarası istenir; test için 10000000146 kullanılabilir (gerçek bir kişiye ait değildir, yalnızca biçim olarak geçerlidir).
+Kiralama talebi denemek için profilde telefon ve adres dolu olmalıdır; test hesabında ikisi de doludur.

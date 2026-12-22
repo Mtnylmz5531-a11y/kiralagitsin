@@ -12,7 +12,7 @@ Sunucu tarafı [Supabase](https://supabase.com): giriş, veritabanı, fotoğraf 
 | Kıyafet | "Kıyafet ve aksesuar" kategorisinde **tür** (abiye, gelinlik, damatlık, bindallı, kostüm…), **beden** ve **kimin için** alanları; keşfette bu üçüne göre filtre, kartlarda beden etiketi |
 | İlan ver | **En fazla 10 fotoğraf** (kapak seçimi, otomatik küçültme), başlık, **kategori**, marka/model, ürün durumu, açıklama, **günlük / haftalık / aylık fiyat**, depozito, **ürün değeri**, **il, ilçe, mahalle, açık adres**, **telefon** (ilanda görünmez) |
 | İlan detayı | Kaydırmalı ve **tam ekran** foto galerisi, fiyat tablosu, dolu tarihler, ilan sahibinin **puanı ve kiracı yorumları**, sözleşme önizlemesi |
-| Kiralama sözleşmesi | Kiracı talep gönderirken, ilan sahibi onaylarken sözleşmeyi kabul eder. Onayda iki tarafın ad, T.C. kimlik no, adres ve telefonuyla **sunucuda oluşturulur ve değiştirilemez**. Paylaş / kopyala. |
+| Kiralama sözleşmesi | Kiracı talep gönderirken, ilan sahibi onaylarken sözleşmeyi kabul eder. Onayda iki tarafın ad, adres ve telefonuyla **sunucuda oluşturulur ve değiştirilemez**. Paylaş / kopyala. |
 | Kiralama akışı | Talep → onay (çakışan bekleyen talepler otomatik reddedilir) → kiracı **"Ürünü teslim aldım"** → ilan sahibi **"Ürünü geri aldım"** → iki taraf birbirini **puanlar**. Teslim ve iade zamanları kayıt altına alınır. |
 | İade edilmezse | Gecikme uyarısı, biriken gecikme bedeli, ilan sahibine adım adım yol haritası ve tek dokunuşla **yazılı iade çağrısı** |
 | Mesajlar | İlan bazında birebir sohbet, sohbet bazında okunmamış sayısı; kiralama talebi sohbete de düşer |
@@ -20,8 +20,8 @@ Sunucu tarafı [Supabase](https://supabase.com): giriş, veritabanı, fotoğraf 
 | Güvenlik | Şikâyet et, kullanıcı engelle (engellenen mesaj ve talep gönderemez), 18 yaş ve şartlar onayı |
 
 **Gizlilik kuralı:** Herkes yalnızca il, ilçe ve mahalleyi görür. Açık adresi, ilan sahibi talebi onayladıktan sonra
-yalnızca o kiracı görür. Telefon da aynı kurala uyar ve hiçbir zaman ilanda görünmez. Başkaları adı "Ayşe K." biçiminde görür. T.C. kimlik numarası ve
-kullanıcı adresi hiçbir listede görünmez; yalnızca onaylanan kiralamanın sözleşmesinde karşı tarafa gösterilir.
+yalnızca o kiracı görür. Telefon da aynı kurala uyar ve hiçbir zaman ilanda görünmez. Başkaları adı "Ayşe K." biçiminde görür. T.C. kimlik numarası
+istenmez ve saklanmaz. Kullanıcı adresi hiçbir listede görünmez; yalnızca onaylanan kiralamanın sözleşmesinde karşı tarafa gösterilir.
 Bu kurallar sunucuda (`supabase/schema.sql`) uygulanır; uygulama kodu değiştirilse bile aşılamaz.
 
 **Sunucuda denetlenenler:** Kira tutarı sunucuda yeniden hesaplanır (kiracı sahte tutar gönderemez). Geçmiş tarihe,
@@ -88,9 +88,8 @@ npm run serve     # http://localhost:8080
 > `service_role` anahtarını **asla** uygulamaya koyma.
 
 **Şema test edildi:** Yerel PostgreSQL 16 üzerinde Supabase taklidiyle denendi; hem sıfırdan kurulum hem eski
-sürümden güncelleme çalıştı. Denenenler: başkası adına ilan açılamıyor; 10'dan fazla fotoğraf eklenemiyor; geçersiz
-T.C. kimlik numarası kaydedilemiyor; kimlik bilgisi eksik kullanıcı talep gönderemiyor; T.C. kimlik numarası başkası
-tarafından okunamıyor; sahte tutar sunucuda düzeltiliyor; aynı tarihe ikinci talep, geçmiş tarih ve engellenmiş
+sürümden güncelleme çalıştı. Denenenler: başkası adına ilan açılamıyor; 10'dan fazla fotoğraf eklenemiyor; telefonu
+veya adresi eksik kullanıcı talep gönderemiyor; sahte tutar sunucuda düzeltiliyor; aynı tarihe ikinci talep, geçmiş tarih ve engellenmiş
 kullanıcının talebi reddediliyor; onayda sözleşme iki tarafın bilgileriyle oluşuyor ve değiştirilemiyor; çakışan
 bekleyen talepler otomatik reddediliyor; teslim ve iade yalnızca doğru tarafça işaretlenebiliyor; değerlendirme
 yalnızca tamamlanan kiralamada ve bir kez yapılabiliyor; devam eden kiralamada ilan ve hesap silinemiyor; hesap
@@ -159,8 +158,7 @@ Android'de bu kimliği ayrıca `android/app/build.gradle` içindeki **`applicati
       **Kaldır** ile sil. (Apple 1.2 ve Google UGC politikası bunu şart koşar.) Yönetici eklemek için Supabase SQL Editor'de:
       `insert into public.yoneticiler (kullanici) values ('<kullanıcı id>');`
 - [ ] İnceleme ekibi için bir **test hesabı** oluştur (e-posta ve şifre). Hesapta birkaç ilan olsun; giriş bilgilerini inceleme notuna yaz.
-      İnceleme ekibi kiralama talebi denemek isterse T.C. kimlik numarası ister: inceleme notuna test için geçerli
-      biçimde bir numara yaz (ör. `10000000146`) ve bunun bir test numarası olduğunu belirt.
+      Kiralama talebi denenebilsin diye hesabın telefon ve adresi dolu olsun.
 - [ ] Sözleşme metni bir avukata kontrol ettirildi.
 - [x] `yasal/sifre-yenile.html` yayında (Supabase bilgilerini aynı klasördeki `config.js`ten okur), `SIFRE_YENILE_URL` dolu.
 
@@ -175,8 +173,7 @@ Android'de bu kimliği ayrıca `android/app/build.gradle` içindeki **`applicati
 | Cihaz | Sadece iPhone (iPad ekran görüntüsü gerekmez). Şifreleme sorusu Info.plist'te yanıtlandı. |
 
 App Privacy formu, toplanan veri türleri: *İletişim bilgileri* (ad, e-posta, telefon, **fiziksel adres**), *Kullanıcı içeriği*
-(fotoğraflar, mesajlar, değerlendirmeler, destek mesajları, diğer içerik), *Konum (kaba)*: il/ilçe, *Tanımlayıcılar*: kullanıcı kimliği,
-*Diğer veriler*: T.C. kimlik numarası (sözleşme için).
+(fotoğraflar, mesajlar, değerlendirmeler, destek mesajları, diğer içerik), *Konum (kaba)*: il/ilçe, *Tanımlayıcılar*: kullanıcı kimliği.
 Hepsi **uygulama işlevi** amaçlı, kimliğe bağlı, **izleme için kullanılmıyor**.
 
 ### Google Play
@@ -189,7 +186,7 @@ Hepsi **uygulama işlevi** amaçlı, kimliğe bağlı, **izleme için kullanılm
 | İzinler | İnternet ve kamera (isteğe bağlı) |
 | Kapalı test | Yeni kişisel geliştirici hesaplarında üretime çıkmadan önce **en az 12 test kullanıcısıyla 14 gün kapalı test** zorunlu |
 
-**Veri güvenliği formu:** Toplanan veriler: ad, e-posta, telefon, adres, *Diğer bilgiler* (T.C. kimlik numarası),
+**Veri güvenliği formu:** Toplanan veriler: ad, e-posta, telefon, adres,
 fotoğraflar, mesajlar, yaklaşık konum (il/ilçe), kullanıcı kimlikleri. Amaç: *Uygulama işlevi* ve *Hesap yönetimi*. Üçüncü taraflarla **paylaşılmıyor**.
 Aktarımda **şifreleniyor** (HTTPS). Kullanıcı **silme talebinde bulunabiliyor**.
 

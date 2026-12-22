@@ -42,7 +42,7 @@ function hesapla(i, bas, bit) {
 }
 const urunAdi = i => i.baslik + (i.kategori === 'giyim' && i.ozellikler?.beden ? ` (${[i.ozellikler.tur, 'beden ' + i.ozellikler.beden].filter(Boolean).join(', ')})` : '');
 const zamanYaz = d => { const p = n => String(n).padStart(2, '0'); return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
-const profilTamam = p => S.tcGecerli(p?.tc_kimlik) && (p?.adres || '').trim().length >= 10;
+const profilTamam = p => (p?.telefon || '').replace(/\D/g, '').length >= 10 && (p?.adres || '').trim().length >= 10;
 
 // Fotoğrafı yüklemeden önce küçült (en fazla 1600 px, JPEG)
 async function kucult(file, max = 1600) {
@@ -68,9 +68,9 @@ function demo() {
   const kaydet = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch { /* kota dolu olabilir */ } };
   function tohum() {
     const u = [
-      {id: 'u-ayse', ad: 'Ayşe K.', telefon: '0532 000 00 01', sehir: 'İstanbul', tc_kimlik: '10000000146', adres: 'Moda Cad. No 1, Kadıköy, İstanbul (örnek)', created_at: '2025-03-01T10:00:00Z'},
-      {id: 'u-mehmet', ad: 'Mehmet T.', telefon: '0533 000 00 02', sehir: 'Ankara', tc_kimlik: '12345678950', adres: 'Atatürk Blv. No 2, Çankaya, Ankara (örnek)', created_at: '2025-06-12T10:00:00Z'},
-      {id: 'u-zeynep', ad: 'Zeynep A.', telefon: '0534 000 00 03', sehir: 'İzmir', tc_kimlik: '23456789138', adres: 'Kıbrıs Şehitleri Cad. No 3, Alsancak, İzmir (örnek)', created_at: '2024-11-20T10:00:00Z'},
+      {id: 'u-ayse', ad: 'Ayşe K.', telefon: '0532 000 00 01', sehir: 'İstanbul', adres: 'Moda Cad. No 1, Kadıköy, İstanbul (örnek)', created_at: '2025-03-01T10:00:00Z'},
+      {id: 'u-mehmet', ad: 'Mehmet T.', telefon: '0533 000 00 02', sehir: 'Ankara', adres: 'Atatürk Blv. No 2, Çankaya, Ankara (örnek)', created_at: '2025-06-12T10:00:00Z'},
+      {id: 'u-zeynep', ad: 'Zeynep A.', telefon: '0534 000 00 03', sehir: 'İzmir', adres: 'Kıbrıs Şehitleri Cad. No 3, Alsancak, İzmir (örnek)', created_at: '2024-11-20T10:00:00Z'},
     ];
     const t = (i, sahip, baslik, kategori, gunluk, haftalik, aylik, depozito, deger, il, ilce, mahalle, marka, aciklama, gun, ozellikler = {}) => ({
       id: 'i-' + i, sahip, baslik, kategori, gunluk, haftalik, aylik, depozito, urun_degeri: deger, il, ilce, mahalle, marka, aciklama, ozellikler,
@@ -115,8 +115,8 @@ function demo() {
     const i = D.ilanlar.find(x => x.id === t.ilan), s = kisi(t.sahip), k = kisi(t.kiraci), a = D.ilan_adres[t.ilan];
     return S.doldur({
       TALEP_NO: t.id.replace(/-/g, '').slice(0, 8).toUpperCase(), SURUM: t.sozlesme_surum,
-      SAHIP_AD: s.ad, SAHIP_TC: s.tc_kimlik, SAHIP_ADRES: s.adres, SAHIP_TEL: s.telefon,
-      KIRACI_AD: k.ad, KIRACI_TC: k.tc_kimlik, KIRACI_ADRES: k.adres, KIRACI_TEL: k.telefon,
+      SAHIP_AD: s.ad, SAHIP_ADRES: s.adres, SAHIP_TEL: s.telefon,
+      KIRACI_AD: k.ad, KIRACI_ADRES: k.adres, KIRACI_TEL: k.telefon,
       URUN: urunAdi(i), MARKA: i.marka || 'Belirtilmemiş', URUN_DURUM: (DURUMLAR.find(d => d.id === i.durum) || {}).ad || i.durum,
       DEGER: S.tl(i.urun_degeri), BASLANGIC: S.trTarih(t.baslangic), BITIS: S.trTarih(t.bitis), GUN: String(gunSay(t.baslangic, t.bitis)),
       TUTAR: S.tl(t.tutar), DEPOZITO: S.tl(i.depozito), GECIKME: S.tl(S.gecikme(i)),
@@ -131,7 +131,7 @@ function demo() {
     else if (gec('sahip', 'beklemede', 'onaylandi')) {
       if (t.baslangic < bugun()) throw new Error('Başlangıç tarihi geçmiş bir talep onaylanamaz');
       if (D.talepler.some(x => x.id !== t.id && x.ilan === t.ilan && AKTIF_KIRA.includes(x.durum) && cakisir(x, t))) throw new Error('Bu tarihler başka bir kiralamayla çakışıyor');
-      if (!profilTamam(kisi(t.sahip))) throw new Error('Sözleşme için profilinde T.C. kimlik numaran ve adresin eksik');
+      if (!profilTamam(kisi(t.sahip))) throw new Error('Sözleşme için profilinde telefonun ve adresin eksik');
       const i = D.ilanlar.find(x => x.id === t.ilan);
       if (!i) throw new Error('İlan artık mevcut değil');
       if (i.urun_degeri == null) throw new Error('Onaylamadan önce ilanına ürün değerini ekle');
@@ -181,7 +181,7 @@ function demo() {
       const e = email.trim().toLowerCase();
       if (D.users.some(x => x.email === e)) throw new Error('Bu e-posta ile zaten hesap var');
       const id = uid();
-      D.users.push({id, email: e, ad, telefon, sehir, tc_kimlik: '', adres: '', created_at: new Date().toISOString()}); D.sifre[e] = sifre; D.oturum = id; kaydet();
+      D.users.push({id, email: e, ad, telefon, sehir, adres: '', created_at: new Date().toISOString()}); D.sifre[e] = sifre; D.oturum = id; kaydet();
       return {id};
     },
     async giris({email, sifre}) {
@@ -229,11 +229,10 @@ function demo() {
       D.users = D.users.filter(x => x.id !== me); D.oturum = null; kaydet();
     },
     async profiller(ids) {
-      return D.users.filter(u => ids.includes(u.id)).map(({id, ad, telefon, sehir, tc_kimlik, adres, created_at}) =>
-        id === ben() ? {id, ad, sehir, created_at, telefon, tc_kimlik, adres} : {id, ad: kisaAd(ad), sehir, created_at});
+      return D.users.filter(u => ids.includes(u.id)).map(({id, ad, telefon, sehir, adres, created_at}) =>
+        id === ben() ? {id, ad, sehir, created_at, telefon, adres} : {id, ad: kisaAd(ad), sehir, created_at});
     },
     async profilGuncelle(p) {
-      if (p.tc_kimlik && !S.tcGecerli(p.tc_kimlik)) throw new Error('T.C. kimlik numarası geçersiz');
       Object.assign(kisi(sart()), p); kaydet();
     },
     async ilanlar(f = {}, sayfa = 0) { const r = ilanFiltre(f); return f.idler || f.sahip ? {liste: r.slice(0, 200), dahaVar: false} : sayfala(r, sayfa); },
@@ -276,7 +275,7 @@ function demo() {
       if (t.baslangic < bugun()) throw new Error('Başlangıç tarihi geçmiş olamaz');
       if (gunSay(t.baslangic, t.bitis) > 365) throw new Error('En fazla 365 günlük talep gönderebilirsin');
       if (i.urun_degeri == null) throw new Error('İlan sahibi ürün değerini girmediği için sözleşme hazırlanamıyor');
-      if (!profilTamam(kisi(me))) throw new Error('Sözleşme için profilinde T.C. kimlik numaran ve adresin eksik');
+      if (!profilTamam(kisi(me))) throw new Error('Sözleşme için profilinde telefonun ve adresin eksik');
       const h = hesapla(i, t.baslangic, t.bitis);
       if (!h) throw new Error('Bu süre için fiyat yok');
       if (D.talepler.some(x => x.ilan === i.id && AKTIF_KIRA.includes(x.durum) && cakisir(x, t))) throw new Error('Seçtiğin tarihlerde ürün dolu');
@@ -366,7 +365,6 @@ function supa() {
     'Failed to fetch': 'İnternet bağlantını kontrol et',
     'new row violates row-level security policy for table "degerlendirmeler"': 'Yalnızca tamamlanan kiralamalar değerlendirilebilir',
     'duplicate key value violates unique constraint "degerlendirmeler_pkey"': 'Bu kiralamayı zaten değerlendirdin',
-    'new row for relation "profiles" violates check constraint "profiles_tc_check"': 'T.C. kimlik numarası geçersiz',
   })[m] || m;
   const hata = e => { if (e) throw new Error(cevir(e.message)); };
   const sart = () => { if (!me) throw new Error('Önce giriş yapmalısın'); return me; };
@@ -453,7 +451,6 @@ function supa() {
       return data;
     },
     async profilGuncelle(p) {
-      if (p.tc_kimlik && !S.tcGecerli(p.tc_kimlik)) throw new Error('T.C. kimlik numarası geçersiz');
       const {error} = await sb.from('profiles').update(p).eq('id', sart()); hata(error);
     },
     async ilanlar({q, kategori, il, sahip, idler, beden, tur, cinsiyet, sirala} = {}, sayfa = 0) {

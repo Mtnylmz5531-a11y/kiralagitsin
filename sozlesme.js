@@ -3,18 +3,16 @@
 // böylece sunucudaki (dondurulan) sözleşme ile uygulamadaki önizleme birebir aynı olur.
 // Yayına almadan önce metni bir avukata kontrol ettirin.
 window.SOZLESME = (() => {
-const SURUM = '2026-12-2';
+const SURUM = '2026-12-3';
 const SABLON = `KİRALAMA SÖZLEŞMESİ (TAŞINIR MAL KİRASI)
 Sözleşme no: {{TALEP_NO}}
 
 MADDE 1 – TARAFLAR
 Kiraya veren: {{SAHIP_AD}}
-T.C. kimlik no: {{SAHIP_TC}}
 Adres: {{SAHIP_ADRES}}
 Telefon: {{SAHIP_TEL}}
 
 Kiracı: {{KIRACI_AD}}
-T.C. kimlik no: {{KIRACI_TC}}
 Adres: {{KIRACI_ADRES}}
 Telefon: {{KIRACI_TEL}}
 
@@ -36,7 +34,7 @@ MADDE 4 – KİRA BEDELİ VE GÜVENCE BEDELİ (DEPOZİTO)
 4.3. Kiraya veren, bu sözleşmeden doğan alacaklarını güvence bedelinden mahsup edebilir; mahsup edilen tutarı ve nedenini Kiracıya yazılı olarak bildirir.
 
 MADDE 5 – TESLİM
-5.1. Taraflar Ürünü teslim sırasında birlikte kontrol eder ve fotoğraflar.
+5.1. Taraflar Ürünü teslim sırasında birlikte kontrol eder ve fotoğraflar. Her taraf, teslimden önce diğerinden kimlik belgesini göstermesini isteyebilir; belgedeki ad bu sözleşmedeki adla aynı olmalıdır.
 5.2. Kiracının uygulamadaki "Teslim aldım" onayı, Ürünü çalışır, eksiksiz ve bu sözleşmeye uygun durumda teslim aldığına ilişkin beyanıdır. Teslimde fark edilen eksik veya kusur, bu onaydan önce uygulama mesajıyla bildirilir.
 5.3. Kiraya veren, Ürünü kullanıma elverişli ve ayıptan arî olarak teslim etmekle yükümlüdür (TBK m. 301). Kullanım sırasında Kiracıdan kaynaklanmayan bir arıza çıkarsa Kiracı bunu derhal Kiraya verene bildirir.
 
@@ -79,14 +77,6 @@ const trTarih = s => { const [y, m, d] = s.split('-'); return `${d}.${m}.${y}`; 
 const gunEsdeger = i => i.gunluk != null ? +i.gunluk : i.haftalik != null ? Math.round(i.haftalik / 7 * 100) / 100 : Math.round(i.aylik / 30 * 100) / 100;
 const gecikme = i => Math.round(gunEsdeger(i) * 1.5);
 
-// T.C. kimlik numarası denetimi (resmi algoritma)
-function tcGecerli(tc) {
-  if (!/^[1-9]\d{10}$/.test(tc || '')) return false;
-  const d = [...tc].map(Number);
-  const on = ((d[0] + d[2] + d[4] + d[6] + d[8]) * 7 - (d[1] + d[3] + d[5] + d[7])) % 10;
-  return (on + 10) % 10 === d[9] && d.slice(0, 10).reduce((a, b) => a + b, 0) % 10 === d[10];
-}
-
 // Kullanıcı metni tek satır yazılır: sözleşmeye sahte madde ya da şablon alanı eklenemesin (sunucuyla aynı)
 const tekSatir = x => String(x).replace(/\{/g, '(').replace(/\}/g, ')').replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim();
 const doldur = v => SABLON.replace(/\{\{(\w+)\}\}/g, (m, k) => v[k] == null ? m : tekSatir(v[k]));
@@ -94,12 +84,12 @@ const doldur = v => SABLON.replace(/\{\{(\w+)\}\}/g, (m, k) => v[k] == null ? m 
 // Uygulama içi önizleme: bilinmeyen alanlar açıklama ile doldurulur
 function onizle({ilan, adres, kiraci, sahip, baslangic, bitis, gun, tutar, kiraciOnay, talepNo}) {
   const bekle = '(onaydan sonra eklenir)';
-  const kimlik = p => p ? {ad: p.ad, tc: p.tc_kimlik || bekle, adres: p.adres || bekle, tel: p.telefon || bekle} : {ad: bekle, tc: bekle, adres: bekle, tel: bekle};
+  const kimlik = p => p ? {ad: p.ad, adres: p.adres || bekle, tel: p.telefon || bekle} : {ad: bekle, adres: bekle, tel: bekle};
   const s = kimlik(sahip), k = kimlik(kiraci);
   return doldur({
     TALEP_NO: talepNo || '(onaydan sonra verilir)', SURUM,
-    SAHIP_AD: s.ad, SAHIP_TC: s.tc, SAHIP_ADRES: s.adres, SAHIP_TEL: s.tel,
-    KIRACI_AD: k.ad, KIRACI_TC: k.tc, KIRACI_ADRES: k.adres, KIRACI_TEL: k.tel,
+    SAHIP_AD: s.ad, SAHIP_ADRES: s.adres, SAHIP_TEL: s.tel,
+    KIRACI_AD: k.ad, KIRACI_ADRES: k.adres, KIRACI_TEL: k.tel,
     URUN: ilan.baslik, MARKA: ilan.marka || 'Belirtilmemiş', URUN_DURUM: DURUM_AD[ilan.durum] || ilan.durum,
     DEGER: ilan.urun_degeri != null ? tl(ilan.urun_degeri) : '(ilan sahibi belirtmemiş)',
     BASLANGIC: baslangic ? trTarih(baslangic) : '…', BITIS: bitis ? trTarih(bitis) : '…', GUN: gun ?? '…',
@@ -109,5 +99,5 @@ function onizle({ilan, adres, kiraci, sahip, baslangic, bitis, gun, tutar, kirac
   });
 }
 
-return {SURUM, SABLON, doldur, onizle, tcGecerli, tl, trTarih, gecikme, gunEsdeger};
+return {SURUM, SABLON, doldur, onizle, tl, trTarih, gecikme, gunEsdeger};
 })();

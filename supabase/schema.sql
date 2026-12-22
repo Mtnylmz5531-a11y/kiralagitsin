@@ -12,7 +12,6 @@ create table if not exists public.profiles (
   sehir text not null default '',
   created_at timestamptz not null default now()
 );
-alter table public.profiles add column if not exists tc_kimlik text not null default '';
 alter table public.profiles add column if not exists adres text not null default '' check (char_length(adres) <= 300);
 -- Yönetici kararıyla askıya alınan hesap: ilan veremez, mesaj ve talep gönderemez
 alter table public.profiles add column if not exists askida boolean not null default false;
@@ -217,19 +216,9 @@ drop trigger if exists ilan_sil_denetle on public.ilanlar;
 create trigger ilan_sil_denetle before delete on public.ilanlar
   for each row execute function public.ilan_sil_denetle();
 
--- Yardımcılar: T.C. kimlik denetimi, para ve tarih biçimi, kira bedeli
-create or replace function public.tc_gecerli(tc text) returns boolean
-language plpgsql immutable as $$
-declare d int[]; i int;
-begin
-  if tc !~ '^[1-9][0-9]{10}$' then return false; end if;
-  d := array(select substr(tc, g, 1)::int from generate_series(1, 11) g);
-  if (((d[1]+d[3]+d[5]+d[7]+d[9]) * 7 - (d[2]+d[4]+d[6]+d[8])) % 10 + 10) % 10 <> d[10] then return false; end if;
-  return (d[1]+d[2]+d[3]+d[4]+d[5]+d[6]+d[7]+d[8]+d[9]+d[10]) % 10 = d[11];
-end $$;
-
-alter table public.profiles drop constraint if exists profiles_tc_check;
-alter table public.profiles add constraint profiles_tc_check check (tc_kimlik = '' or public.tc_gecerli(tc_kimlik));
+-- Yardımcılar: telefon denetimi, para ve tarih biçimi, kira bedeli
+create or replace function public.telefon_tam(t text) returns boolean
+language sql immutable as $$ select char_length(regexp_replace(coalesce(t, ''), '\D', '', 'g')) >= 10; $$;
 
 create or replace function public.tl(x numeric) returns text
 language sql immutable as $$
@@ -256,18 +245,16 @@ begin
 end $$;
 
 -- SABLON BASLA (bu bölümü elle değiştirmeyin: node tools/sablon.js www/sozlesme.js'den üretir)
-create or replace function public.sozlesme_surumu() returns text language sql immutable as $sablon$ select '2026-12-2'::text $sablon$;
+create or replace function public.sozlesme_surumu() returns text language sql immutable as $sablon$ select '2026-12-3'::text $sablon$;
 create or replace function public.sozlesme_sablonu() returns text language sql immutable as $sablon$ select $metin$KİRALAMA SÖZLEŞMESİ (TAŞINIR MAL KİRASI)
 Sözleşme no: {{TALEP_NO}}
 
 MADDE 1 – TARAFLAR
 Kiraya veren: {{SAHIP_AD}}
-T.C. kimlik no: {{SAHIP_TC}}
 Adres: {{SAHIP_ADRES}}
 Telefon: {{SAHIP_TEL}}
 
 Kiracı: {{KIRACI_AD}}
-T.C. kimlik no: {{KIRACI_TC}}
 Adres: {{KIRACI_ADRES}}
 Telefon: {{KIRACI_TEL}}
 
@@ -289,7 +276,7 @@ MADDE 4 – KİRA BEDELİ VE GÜVENCE BEDELİ (DEPOZİTO)
 4.3. Kiraya veren, bu sözleşmeden doğan alacaklarını güvence bedelinden mahsup edebilir; mahsup edilen tutarı ve nedenini Kiracıya yazılı olarak bildirir.
 
 MADDE 5 – TESLİM
-5.1. Taraflar Ürünü teslim sırasında birlikte kontrol eder ve fotoğraflar.
+5.1. Taraflar Ürünü teslim sırasında birlikte kontrol eder ve fotoğraflar. Her taraf, teslimden önce diğerinden kimlik belgesini göstermesini isteyebilir; belgedeki ad bu sözleşmedeki adla aynı olmalıdır.
 5.2. Kiracının uygulamadaki "Teslim aldım" onayı, Ürünü çalışır, eksiksiz ve bu sözleşmeye uygun durumda teslim aldığına ilişkin beyanıdır. Teslimde fark edilen eksik veya kusur, bu onaydan önce uygulama mesajıyla bildirilir.
 5.3. Kiraya veren, Ürünü kullanıma elverişli ve ayıptan arî olarak teslim etmekle yükümlüdür (TBK m. 301). Kullanım sırasında Kiracıdan kaynaklanmayan bir arıza çıkarsa Kiracı bunu derhal Kiraya verene bildirir.
 
@@ -367,8 +354,8 @@ begin
     if new.bitis - new.baslangic + 1 > 365 then raise exception 'En fazla 365 günlük talep gönderebilirsin'; end if;
     if i.urun_degeri is null then raise exception 'İlan sahibi ürün değerini girmediği için sözleşme hazırlanamıyor'; end if;
     select * into k from profiles where id = new.kiraci;
-    if not public.tc_gecerli(k.tc_kimlik) or char_length(trim(k.adres)) < 10 then
-      raise exception 'Sözleşme için profilinde T.C. kimlik numaran ve adresin eksik';
+    if not public.telefon_tam(k.telefon) or char_length(trim(k.adres)) < 10 then
+      raise exception 'Sözleşme için profilinde telefonun ve adresin eksik';
     end if;
     new.tutar := public.kira_tutari(i.gunluk, i.haftalik, i.aylik, new.bitis - new.baslangic + 1);
     if new.tutar is null then raise exception 'Bu süre için fiyat yok'; end if;
@@ -428,8 +415,8 @@ begin
     select * into s from profiles where id = old.sahip;
     select * into k from profiles where id = old.kiraci;
     if i.id is null or k.id is null then raise exception 'İlan veya kiracı artık mevcut değil'; end if;
-    if not public.tc_gecerli(s.tc_kimlik) or char_length(trim(s.adres)) < 10 then
-      raise exception 'Sözleşme için profilinde T.C. kimlik numaran ve adresin eksik';
+    if not public.telefon_tam(s.telefon) or char_length(trim(s.adres)) < 10 then
+      raise exception 'Sözleşme için profilinde telefonun ve adresin eksik';
     end if;
     if i.urun_degeri is null then raise exception 'Onaylamadan önce ilanına ürün değerini ekle'; end if;
     select acik_adres into a from ilan_adres where ilan = i.id;
@@ -440,8 +427,8 @@ begin
     new.sahip_onay := now();
     new.sozlesme := public.sozlesme_doldur(jsonb_build_object(
       'TALEP_NO', upper(left(old.id::text, 8)), 'SURUM', old.sozlesme_surum,
-      'SAHIP_AD', s.ad, 'SAHIP_TC', s.tc_kimlik, 'SAHIP_ADRES', s.adres, 'SAHIP_TEL', s.telefon,
-      'KIRACI_AD', k.ad, 'KIRACI_TC', k.tc_kimlik, 'KIRACI_ADRES', k.adres, 'KIRACI_TEL', k.telefon,
+      'SAHIP_AD', s.ad, 'SAHIP_ADRES', s.adres, 'SAHIP_TEL', s.telefon,
+      'KIRACI_AD', k.ad, 'KIRACI_ADRES', k.adres, 'KIRACI_TEL', k.telefon,
       'URUN', public.urun_adi(i), 'MARKA', coalesce(nullif(i.marka, ''), 'Belirtilmemiş'),
       'URUN_DURUM', case i.durum when 'yeni' then 'Yeni gibi' when 'cok-iyi' then 'Çok iyi' when 'iyi' then 'İyi' when 'kullanilmis' then 'Kullanılmış' else i.durum end,
       'DEGER', public.tl(i.urun_degeri), 'BASLANGIC', to_char(old.baslangic, 'DD.MM.YYYY'), 'BITIS', to_char(old.bitis, 'DD.MM.YYYY'),
@@ -463,6 +450,10 @@ begin
   if new.durum = 'iptal' and old.durum = 'onaylandi' then new.sozlesme := public.sozlesme_gizle(old.sozlesme); end if;
   return new;
 end $$;
+-- T.C. kimlik numarası artık tutulmaz (eski kurulumlardan kaldırılır)
+alter table public.profiles drop constraint if exists profiles_tc_check;
+alter table public.profiles drop column if exists tc_kimlik;
+drop function if exists public.tc_gecerli(text);
 drop trigger if exists talep_denetle on public.talepler;
 create trigger talep_denetle before insert or update on public.talepler
   for each row execute function public.talep_denetle();

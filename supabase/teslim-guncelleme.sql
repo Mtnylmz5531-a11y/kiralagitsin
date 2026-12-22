@@ -1,3 +1,4 @@
+-- ESKİ DOSYA – YENİDEN ÇALIŞTIRMAYIN: T.C. kimlik numarası alanını veya kuralını geri getirir. Güncel şema: schema.sql
 -- Kirala Gitsin – iki taraflı teslim ve iade onayı (bir kez çalıştırın; tekrar çalıştırmak zarar vermez)
 alter table public.talepler add column if not exists teslim_beyan_at timestamptz;
 alter table public.talepler add column if not exists iade_beyan_at timestamptz;

@@ -103,7 +103,7 @@ const yeniMi = (m, o) => m.alici === ME && !ENGEL.has(m.gonderen) && m.created_a
 async function oturumYukle() {
   const o = await Api.oturum();
   ME = o?.id || null;
-  PROFIL = ME ? (await Api.profiller([ME]))[0] || {id: ME, ad: '', telefon: '', sehir: '', tc_kimlik: '', adres: ''} : null;
+  PROFIL = ME ? (await Api.profiller([ME]))[0] || {id: ME, ad: '', telefon: '', sehir: '', adres: ''} : null;
   FAV = new Set(await Api.favoriler());
   ENGEL = new Set(await Api.engellenenler());
   try { HESAP = await Api.hesapDurumu() || {}; } catch { HESAP = {}; }
@@ -329,7 +329,7 @@ G.detay = async ({id}) => {
     ${kirada && !benim ? `<div class="not"><b>Bu ürün şu an kirada (${tarih(kirada.bitis)} gününe kadar).</b> Boş olan sonraki tarihler için talep gönderebilirsin.</div>` : ''}
     ${dolu.length ? `<div class="not"><b>Dolu tarihler:</b> ${dolu.map(d => `${tarih(d.baslangic)} – ${tarih(d.bitis)}`).join(', ')}</div>` : ''}
     ${adres ? `<div class="not"><b>Açık adres${benim ? ' (yalnızca onaylanan kiracılar görür)' : ''}:</b><br>${e(adres.acik_adres || 'Girilmemiş')}${benim ? `<br><b>Telefon:</b> ${e(adres.telefon)} (yalnızca onaylanan kiracılar görür)` : ''}</div>` : !benim ? '<div class="not">Açık adres ve telefon, kiralama talebin onaylandığında burada görünür.</div>' : ''}
-    <div class="guven">${ic(I.kalkan)}<div><b>Sözleşmeli kiralama</b>Talep onaylanınca iki tarafın kimlik bilgileriyle bir kiralama sözleşmesi oluşur. Teslim ve iade uygulamada kayıt altına alınır. <button class="link" id="dOnizle">Sözleşmeyi önizle</button></div></div>
+    <div class="guven">${ic(I.kalkan)}<div><b>Sözleşmeli kiralama</b>Talep onaylanınca iki tarafın ad, adres ve telefon bilgileriyle bir kiralama sözleşmesi oluşur. Teslim ve iade uygulamada kayıt altına alınır. <button class="link" id="dOnizle">Sözleşmeyi önizle</button></div></div>
     ${benim && i.kaldirildi ? `<div class="not uyari"><b>Bu ilan kurallara aykırı bulunduğu için kaldırıldı.</b>${i.kaldirma_nedeni ? `<br>Neden: ${e(i.kaldirma_nedeni)}` : ''}<br>Yanlışlık olduğunu düşünüyorsan Profil → Bize yaz bölümünden bildir.</div>` : ''}
     ${benim && i.urun_degeri == null ? '<div class="not uyari"><b>Ürün değeri eksik.</b> Kiralama talebi alabilmek için ilanı düzenleyip ürün değerini gir.</div>' : ''}
     <div class="kutu">
@@ -407,16 +407,16 @@ function kimlikAlanlari() {
   if (Api.profilTamam(PROFIL)) return '';
   return `<fieldset class="kimlik"><legend>Sözleşme bilgilerin</legend>
     <small>Kiralama sözleşmesi için gerekli. Yalnızca kiralama onaylandığında sözleşmede karşı tarafa görünür, ilanlarda gösterilmez.</small>
-    <label>T.C. kimlik numarası<input id="kTc" inputmode="numeric" autocomplete="off" maxlength="11" value="${e(PROFIL?.tc_kimlik)}"></label>
+    <label>Telefonun<input id="kTel" type="tel" autocomplete="tel" maxlength="20" value="${e(PROFIL?.telefon)}"></label>
     <label>Adresin<textarea id="kAdres" maxlength="300" style="min-height:70px" autocomplete="street-address" placeholder="Mahalle, cadde/sokak, no, ilçe, il">${e(PROFIL?.adres)}</textarea></label>
   </fieldset>`;
 }
 async function kimlikKaydet(s, hataYaz) {
   if (Api.profilTamam(PROFIL)) return true;
-  const tc = s.querySelector('#kTc').value.trim(), adres = s.querySelector('#kAdres').value.trim();
-  if (!S.tcGecerli(tc)) { hataYaz('T.C. kimlik numarası geçersiz. 11 haneyi kontrol et.'); return false; }
+  const telefon = s.querySelector('#kTel').value.trim(), adres = s.querySelector('#kAdres').value.trim();
+  if (telefon.replace(/\D/g, '').length < 10) { hataYaz('Geçerli bir telefon numarası yaz.'); return false; }
   if (adres.length < 10) { hataYaz('Adresini açık olarak yaz (en az 10 karakter).'); return false; }
-  await Api.profilGuncelle({tc_kimlik: tc, adres});
+  await Api.profilGuncelle({telefon, adres});
   PROFIL = (await Api.profiller([ME]))[0];
   return true;
 }
@@ -453,8 +453,8 @@ function kiralaSayfa(i, dolu, adres) {
   s.querySelector('#kb').onchange = guncelle; s.querySelector('#ke').onchange = guncelle;
   s.querySelector('#kOnizle').onclick = () => {
     const a = s.querySelector('#kb').value, z = s.querySelector('#ke').value;
-    const tc = s.querySelector('#kTc')?.value.trim(), ad = s.querySelector('#kAdres')?.value.trim();
-    sozlesmeGoster(S.onizle({ilan: i, adres, kiraci: {...PROFIL, ...(tc ? {tc_kimlik: tc} : {}), ...(ad ? {adres: ad} : {})}, baslangic: h ? a : null, bitis: h ? z : null, gun: h?.g, tutar: h?.tutar}), 'Sözleşme önizlemesi', true);
+    const tel = s.querySelector('#kTel')?.value.trim(), ad = s.querySelector('#kAdres')?.value.trim();
+    sozlesmeGoster(S.onizle({ilan: i, adres, kiraci: {...PROFIL, ...(tel ? {telefon: tel} : {}), ...(ad ? {adres: ad} : {})}, baslangic: h ? a : null, bitis: h ? z : null, gun: h?.g, tutar: h?.tutar}), 'Sözleşme önizlemesi', true);
   };
   s.querySelector('#kf').onsubmit = ev => {
     ev.preventDefault();
@@ -812,9 +812,9 @@ function talepIslem(t, d, i, kiraci, btn) {
     const hy = m => { s.querySelector('#oh').textContent = m; };
     s.querySelector('#oVaz').onclick = kapat;
     s.querySelector('#oOnizle').onclick = () => {
-      const tc = s.querySelector('#kTc')?.value.trim(), ad = s.querySelector('#kAdres')?.value.trim();
+      const tel = s.querySelector('#kTel')?.value.trim(), ad = s.querySelector('#kAdres')?.value.trim();
       if (!i) return toast('İlan artık mevcut değil');
-      sozlesmeGoster(S.onizle({ilan: i, adres: null, sahip: {...PROFIL, ...(tc ? {tc_kimlik: tc} : {}), ...(ad ? {adres: ad} : {})}, kiraci: kiraci ? {ad: kiraci.ad} : null, baslangic: t.baslangic, bitis: t.bitis, gun: Api.gunSay(t.baslangic, t.bitis), tutar: t.tutar}), 'Sözleşme önizlemesi', true);
+      sozlesmeGoster(S.onizle({ilan: i, adres: null, sahip: {...PROFIL, ...(tel ? {telefon: tel} : {}), ...(ad ? {adres: ad} : {})}, kiraci: kiraci ? {ad: kiraci.ad} : null, baslangic: t.baslangic, bitis: t.bitis, gun: Api.gunSay(t.baslangic, t.bitis), tutar: t.tutar}), 'Sözleşme önizlemesi', true);
     };
     s.querySelector('#of').onsubmit = ev => {
       ev.preventDefault();
@@ -891,7 +891,7 @@ G.profil = async p => {
     <div class="profil"><span class="avatar">${basHarf(PROFIL?.ad)}</span><div><h2>${e(PROFIL?.ad || 'Kullanıcı')}</h2><small>${e([PROFIL?.sehir, PROFIL?.telefon].filter(Boolean).join(' · '))}</small>${yildiz(ortalama(yorum), yorum.length)}</div></div>
     ${Api.demo ? '<p class="demo" style="margin-top:8px">Demo modu: veriler yalnızca bu cihazda.</p>' : ''}
     ${HESAP.askida ? `<div class="not uyari"><b>Hesabın askıya alındı.</b> İlan veremez, mesaj ve kiralama talebi gönderemezsin.${HESAP.askida_neden ? `<br>Neden: ${e(HESAP.askida_neden)}` : ''}<br><button class="link" data-git="destek">Bize yaz</button></div>` : ''}
-    ${eksik ? '<button class="not uyari tam" id="eksik"><b>Sözleşme bilgilerin eksik.</b> Kiralama yapabilmek için T.C. kimlik numaranı ve adresini ekle ›</button>' : ''}
+    ${eksik ? '<button class="not uyari tam" id="eksik"><b>Sözleşme bilgilerin eksik.</b> Kiralama yapabilmek için telefonunu ve adresini ekle ›</button>' : ''}
     <ul class="menu">
       ${HESAP.yonetici ? `<li><button data-git="yonetim"><b>Yönetim</b> <span class="sag">${bekleyen ? `<span class="rozet">${bekleyen}</span>` : ''}</span></button></li>` : ''}
       <li><button data-git="ilanlarim">İlanlarım</button></li>
@@ -1102,18 +1102,16 @@ G.duzenle = async () => {
     <label>İl<select id="sehir"><option value="">Seç</option>${ILLER.map(x => `<option ${x === PROFIL?.sehir ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <fieldset class="kimlik"><legend>Sözleşme bilgileri</legend>
       <small>Kiralama sözleşmesinde tarafların kimliği için gereklidir. Herkese açık profilinde görünmez; yalnızca onaylanan bir kiralamanın sözleşmesinde karşı tarafa gösterilir.</small>
-      <label>T.C. kimlik numarası<input id="tc" inputmode="numeric" autocomplete="off" maxlength="11" value="${e(PROFIL?.tc_kimlik)}"></label>
       <label>Adres<textarea id="adres" maxlength="300" style="min-height:80px" autocomplete="street-address" placeholder="Mahalle, cadde/sokak, no, ilçe, il">${e(PROFIL?.adres)}</textarea></label>
     </fieldset>
     <p class="hata" id="ph" role="alert"></p>
     <button class="btn ana" id="pk">Kaydet</button></form>`;
   $('#pf').onsubmit = ev => {
     ev.preventDefault();
-    const r = {ad: $('#ad').value.trim(), telefon: $('#tel').value.trim(), sehir: $('#sehir').value, tc_kimlik: $('#tc').value.trim(), adres: $('#adres').value.trim()};
+    const r = {ad: $('#ad').value.trim(), telefon: $('#tel').value.trim(), sehir: $('#sehir').value, adres: $('#adres').value.trim()};
     const h = m => { $('#ph').textContent = m; };
     if (r.ad.length < 2) return h('Adını yaz.');
     if (r.telefon && r.telefon.replace(/\D/g, '').length < 10) return h('Geçerli bir telefon numarası yaz.');
-    if (r.tc_kimlik && !S.tcGecerli(r.tc_kimlik)) return h('T.C. kimlik numarası geçersiz. 11 haneyi kontrol et.');
     if (r.adres && r.adres.length < 10) return h('Adresini açık olarak yaz (en az 10 karakter).');
     dene(async () => { await Api.profilGuncelle(r); await oturumYukle(); toast('Kaydedildi'); geri(); }, $('#pk'));
   };
