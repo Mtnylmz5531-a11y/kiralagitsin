@@ -1,12 +1,12 @@
 -- Kirala Gitsin – yöneticiler dışındaki tüm üyeleri ve verilerini KALICI olarak siler. GERİ ALINAMAZ.
--- 30 Aralık 2026'dan önce çalışmaz (duyuruda 29 Aralık'a kadar süre verildi).
+-- 22 Aralık 2026 saat 20:00'den önce çalışmaz (duyuruda üyelere o saate kadar süre verildi).
 -- Süren veya tamamlanmış kiralama varsa hiçbir şey silmeden durur.
 begin;
 do $$
 declare n int;
 begin
-  if (now() at time zone 'Europe/Istanbul')::date < date '2026-12-30' then
-    raise exception 'Henüz erken: duyuruda üyelere 29 Aralık 2026 sonuna kadar süre verildi. Hiçbir şey silinmedi.';
+  if now() < timestamptz '2026-12-22 20:00:00+03' then
+    raise exception 'Henüz erken: duyuruda üyelere bugün saat 20:00''ye kadar süre verildi. Hiçbir şey silinmedi.';
   end if;
   if not exists (select 1 from public.yoneticiler) then
     raise exception 'Yönetici hesabı bulunamadı. Hiçbir şey silinmedi.';
