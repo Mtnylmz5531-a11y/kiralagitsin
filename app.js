@@ -183,6 +183,7 @@ function girisGerek(neden) {
 }
 
 // ============================================================ ekranlar
+const duyuru = () => ME && C.DUYURU ? `<div class="not uyari" role="status"><b>Duyuru.</b> ${e(C.DUYURU)}</div>` : '';
 const G = {};
 
 // ---------- KEŞFET
@@ -198,6 +199,7 @@ G.kesfet = async () => {
     </form>
   </header>
   ${Api.demo ? '<p class="demo">Demo modu: örnek ilanlar gösteriliyor, verilerin yalnızca bu cihazda saklanıyor.</p>' : ''}
+  ${duyuru()}
   <div class="chips" id="katlar">
     <button class="chip" data-k="" aria-pressed="${!filtre.kategori}">Tümü</button>
     ${KATEGORILER.map(x => `<button class="chip" data-k="${x.id}" aria-pressed="${filtre.kategori === x.id}">${ic(x.i)}${x.ad}</button>`).join('')}
@@ -890,6 +892,7 @@ G.profil = async p => {
   V.innerHTML = ust('Profil') + `
     <div class="profil"><span class="avatar">${basHarf(PROFIL?.ad)}</span><div><h2>${e(PROFIL?.ad || 'Kullanıcı')}</h2><small>${e([PROFIL?.sehir, PROFIL?.telefon].filter(Boolean).join(' · '))}</small>${yildiz(ortalama(yorum), yorum.length)}</div></div>
     ${Api.demo ? '<p class="demo" style="margin-top:8px">Demo modu: veriler yalnızca bu cihazda.</p>' : ''}
+    ${duyuru()}
     ${HESAP.askida ? `<div class="not uyari"><b>Hesabın askıya alındı.</b> İlan veremez, mesaj ve kiralama talebi gönderemezsin.${HESAP.askida_neden ? `<br>Neden: ${e(HESAP.askida_neden)}` : ''}<br><button class="link" data-git="destek">Bize yaz</button></div>` : ''}
     ${eksik ? '<button class="not uyari tam" id="eksik"><b>Sözleşme bilgilerin eksik.</b> Kiralama yapabilmek için telefonunu ve adresini ekle ›</button>' : ''}
     <ul class="menu">
