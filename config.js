@@ -6,7 +6,7 @@ window.KIRAZ_CONFIG = {
   SUPABASE_ANON_KEY: 'sb_publishable_Or7y5QGtODkW0QW1WOb0sQ_8GBgdbtP',
   DESTEK_EPOSTA: 'mtnylmz5531@gmail.com',   // isteğe bağlı destek e-postası; boşsa uygulamadaki ve web'deki destek formu kullanılır
   KAYIT_ACIK: false,   // false: yeni üyelik kapalı (sunucuda da kayit-durdur.sql ile kapatılır); açmak için true yap ve kayit-ac.sql çalıştır
-  DUYURU: 'Yasal hazırlıklarımızı tamamlamak için kısa bir ara veriyoruz. Üyelikler ve veriler 29 Aralık 2026 Salı gününden sonra silinecek. Kopyanı istersen o güne kadar Profil → Verilerimi indir ile al. Açılınca haber vermemizi istersen Profil → Bize yaz bölümünden yaz.', // giriş yapmış kullanıcılara gösterilir; kaldırmak için '' yap
+  DUYURU: 'Yasal hazırlıklarımızı tamamlamak için kısa bir ara veriyoruz. Üyelikler ve veriler 29 Aralık 2026 Salı gününden sonra silinecek. Kopyanı istersen o güne kadar Profil → Verilerimi indir ile al. Açılınca haber vermemizi istersen mtnylmz5531@gmail.com adresine yaz.', // giriş yapmış kullanıcılara gösterilir; kaldırmak için '' yap
   VERI_SORUMLUSU: 'Metin Yılmaz',   // gizlilik metninde görünen ad soyad (KVKK m. 10 gereği zorunlu, yayından önce doldur)
   BILDIRIM_FONKSIYON: 'dynamic-endpoint', // Supabase'deki bildirim Edge Function'ının adresindeki adı
   ANDROID_BILDIRIM: false, // Firebase kurulup android/app/google-services.json eklenince true yap

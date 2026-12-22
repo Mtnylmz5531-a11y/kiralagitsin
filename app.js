@@ -183,7 +183,7 @@ function girisGerek(neden) {
 }
 
 // ============================================================ ekranlar
-const duyuru = () => ME && C.DUYURU ? `<div class="not uyari" role="status"><b>Duyuru.</b> ${e(C.DUYURU)}</div>` : '';
+const duyuru = () => ME && C.DUYURU ? `<div class="not uyari duyuru" role="status"><b>Duyuru.</b> ${e(C.DUYURU)}</div>` : '';
 const G = {};
 
 // ---------- KEŞFET
