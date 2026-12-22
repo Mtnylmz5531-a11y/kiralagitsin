@@ -178,7 +178,7 @@ function ust(baslik, sag = '') {
 }
 V.addEventListener('click', ev => { if (ev.target.closest('[data-geri]')) geri(); });
 function girisGerek(neden) {
-  V.innerHTML = ust(e(neden)) + `<div class="bos"><b>Önce giriş yap</b>Bu bölümü kullanmak için bir hesaba ihtiyacın var.<p><button class="btn ana" id="gir">Giriş yap veya kaydol</button></p></div>`;
+  V.innerHTML = ust(e(neden)) + `<div class="bos"><b>Önce giriş yap</b>Bu bölümü kullanmak için bir hesaba ihtiyacın var.<p><button class="btn ana" id="gir">${C.KAYIT_ACIK === false ? 'Giriş yap' : 'Giriş yap veya kaydol'}</button></p></div>`;
   $('#gir').onclick = () => git('giris');
 }
 
@@ -1129,6 +1129,7 @@ G.giris = async ({mod = 'giris'} = {}) => {
       <p class="hata" id="h" role="alert"></p>
       <button class="btn ana" id="gb">Giriş yap</button>
       <button type="button" class="btn cizgi" id="unuttum">Şifremi unuttum</button></form>`
+    : C.KAYIT_ACIK === false ? `<div class="bos"><b>Yakında açılıyoruz</b>Yeni üyelik alımına kısa bir ara verdik. İlanlara üye olmadan bakabilirsin.</div>`
     : `<form id="kf" novalidate>
       <label>Ad soyad<input id="ad" maxlength="60" autocomplete="name" required></label>
       <label>E-posta<input id="em" type="email" autocomplete="email" inputmode="email" required></label>
@@ -1156,7 +1157,7 @@ G.giris = async ({mod = 'giris'} = {}) => {
       if (!/^\S+@\S+\.\S+$/.test(em)) return h('Önce e-posta adresini yaz.');
       dene(async () => { await Api.sifreSifirla(em); h(''); toast(Api.demo ? 'Demo modunda e-posta gönderilmez' : 'Şifre sıfırlama bağlantısı e-postana gönderildi'); }, ev.currentTarget);
     };
-  } else {
+  } else if ($('#kf')) {
     $('#kf').onsubmit = ev => {
       ev.preventDefault();
       const r = {ad: $('#ad').value.trim(), email: $('#em').value.trim(), telefon: $('#tel').value.trim(), sehir: $('#sehir').value, sifre: $('#sf').value};
